@@ -15,7 +15,8 @@ src/jobfit/
   profile.py        # 프로필 추출 → profile.yaml
   adapters/
     base.py         # Job 데이터클래스, Adapter 인터페이스
-    wanted.py       # Playwright 기반 원티드 어댑터
+    saramin.py      # 사람인 오픈 API
+    wanted.py       # 원티드 링크 입력 + 상세 GET
   scoring.py        # 공고별 적합도 평가
   notify/email.py   # SMTP 메일 발송 (텍스트 + HTML)
   store.py          # SQLite (data/jobfit.db)
@@ -53,3 +54,10 @@ preferences.example.yaml, .env.example
 - `scores`(site, job_id, score, breakdown_json, reasons, concern, scored_at)
 - `sent`(site, job_id, sent_at) — 이전 발송 공고 제외
 - `runs`(started_at, status, stats_json) — 하루 실행 횟수 제한
+
+## 변경 (구현 중 확인 결과 반영, 2026-11-29)
+- **원티드 자동 탐색 제외**: CloudFront가 HeadlessChrome UA를 403으로 차단하고, 목록은 robots 금지 경로(`/api/`)로 렌더링되며, sitemap도 403. 약관 제19조 7항(기술적 조치 무력화 금지)과 충돌하므로 Playwright 탐색을 제거했다. → 사용자가 `inputs/wanted_urls.txt` 에 링크를 넣고, `/wd/{id}` 상세만 신원을 밝힌 UA로 소량 GET 한다.
+- **v0.1 자동 수집 사이트 = 사람인 공식 오픈 API** (사용자 결정). 본문이 없는 메타데이터로 평가한다.
+- Playwright 의존성 제거(v0.1에서는 불필요). 잡코리아 도입 시(v0.2) 정책 확인 후 재검토.
+- 사이트는 `preferences.yaml` 의 `sites:` 에서 골라 쓰며 하나 이상 필요. 희망 조건(기업 규모·최소 연봉 등)은 데이터가 있으면 하드 필터, 없으면 평가 프롬프트에 반영.
+- 공고 원문 스냅샷을 SQLite에 보관(공고가 내려가도 로컬에서 확인 가능).
