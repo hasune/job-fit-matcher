@@ -23,6 +23,8 @@ def salary_floor_manwon(text: str) -> int | None:
 
 
 def reject_reason(job: Job, prefs: dict) -> str | None:
+    if job.status == "close":
+        return "마감된 공고"
     hay = f"{job.position} {job.company} {job.employment_type}"
     for kw in prefs.get("exclude_keywords") or []:
         if kw and kw.lower() in job.position.lower():

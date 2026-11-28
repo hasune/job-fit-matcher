@@ -6,6 +6,11 @@ from pathlib import Path
 SUPPORTED = {".pdf", ".docx", ".md", ".markdown", ".txt"}
 
 
+def is_non_document(f: Path) -> bool:
+    """inputs/ 안의 링크 목록 등 이력서가 아닌 파일."""
+    return f.name.startswith(".") or "urls" in f.stem.lower()
+
+
 def read_document(path: Path) -> str:
     ext = path.suffix.lower()
     if ext == ".pdf":
@@ -29,7 +34,8 @@ def collect(paths: list[Path]) -> list[tuple[Path, str]]:
     for p in paths:
         p = p.expanduser()
         if p.is_dir():
-            files += sorted(f for f in p.rglob("*") if f.suffix.lower() in SUPPORTED)
+            files += sorted(f for f in p.rglob("*")
+                            if f.suffix.lower() in SUPPORTED and not is_non_document(f))
         elif p.exists():
             files.append(p)
         else:

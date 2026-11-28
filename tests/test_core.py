@@ -70,3 +70,11 @@ def test_render_urgent_and_failure():
     assert "마감 임박" in subj and "실패" in subj
     assert text.index("A사") < text.index("B사")  # 임박 공고 우선
     assert "예고 없이" in text
+
+
+def test_closed_and_inputs(tmp_path):
+    from jobfit.documents import collect
+    (tmp_path / "resume.md").write_text("이력서", "utf-8")
+    (tmp_path / "wanted_urls.txt").write_text("https://www.wanted.co.kr/wd/1", "utf-8")
+    assert [p.name for p, _ in collect([tmp_path])] == ["resume.md"]
+    assert reject_reason(Job("wanted", "1", "A", "B", "u", status="close"), {}) == "마감된 공고"
