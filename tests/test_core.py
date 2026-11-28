@@ -1,0 +1,72 @@
+import json
+from datetime import date, timedelta
+
+from jobfit.adapters.base import Job
+from jobfit.adapters.saramin import parse_job
+from jobfit.adapters.wanted import parse_detail, read_ids
+from jobfit.filters import reject_reason, salary_floor_manwon
+from jobfit.notify.email import render
+
+WANTED_HTML = '<script id="__NEXT_DATA__" type="application/json">' + json.dumps({"props": {"pageProps": {"initialData": {
+    "position": "MLOps 엔지니어", "company": {"company_name": "예시회사"}, "due_time": "2026-12-15",
+    "address": {"location": "서울", "district": "강남구"}, "career": {"annual_from": 5, "annual_to": 10},
+    "employment_type": "regular", "is_remote_work": False, "status": "active",
+    "main_tasks": "• 학습 파이프라인​ 운영", "requirements": "• Kubernetes"}}}}) + "</script>"
+
+SARAMIN_JOB = {
+    "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=1", "active": 1, "id": "1",
+    "company": {"detail": {"href": "x", "name": "예시전자"}},
+    "position": {"title": "AI 플랫폼 아키텍트", "location": {"code": "101000", "name": "서울 &gt; 강남구"},
+                 "job-type": {"code": "1", "name": "정규직"}, "job-mid-code": {"code": "2", "name": "IT개발·데이터"},
+                 "experience-level": {"code": 2, "min": 7, "max": 0, "name": "경력7년↑"},
+                 "required-education-level": {"code": "0", "name": "학력무관"}},
+    "keyword": "MLOps,Kubernetes", "salary": {"code": "18", "name": "6,000만원 이상"},
+    "expiration-timestamp": "1765724400", "close-type": {"code": "1", "name": "접수마감일"},
+}
+
+
+def test_wanted_parse():
+    j = parse_detail("123", WANTED_HTML)
+    assert (j.company, j.position, j.due, j.years_from) == ("예시회사", "MLOps 엔지니어", "2026-12-15", 5)
+    assert "​" not in j.sections["주요업무"]
+
+
+def test_wanted_read_ids(tmp_path):
+    f = tmp_path / "u.txt"
+    f.write_text("https://www.wanted.co.kr/wd/12345?x=1\n# 주석 https://www.wanted.co.kr/wd/9\n67890\n", "utf-8")
+    assert read_ids(f) == ["12345", "67890"]
+
+
+def test_saramin_parse():
+    j = parse_job(SARAMIN_JOB)
+    assert j.company == "예시전자" and j.years_from == 7 and j.years_to is None
+    assert j.location == "서울 > 강남구" and j.due and j.status == "open"
+    assert parse_job({**SARAMIN_JOB, "close-type": {"code": "3", "name": "상시"}}).due is None
+
+
+def test_salary():
+    assert salary_floor_manwon("6,000만원 이상") == 6000
+    assert salary_floor_manwon("8,000~9,000만원") == 8000
+    assert salary_floor_manwon("1억원이상") == 10000
+    assert salary_floor_manwon("회사내규에 따름") is None
+
+
+def test_filters():
+    j = parse_job(SARAMIN_JOB)
+    assert reject_reason(j, {"salary_min_manwon": 6000, "years": {"min": 5, "max": 15},
+                             "employment_types": ["regular"]}) is None
+    assert "연봉" in reject_reason(j, {"salary_min_manwon": 7000})
+    assert "연차" in reject_reason(j, {"years": {"max": 5}})
+    assert "제외" in reject_reason(j, {"exclude_keywords": ["아키텍트"]})
+
+
+def test_render_urgent_and_failure():
+    soon = (date.today() + timedelta(days=2)).isoformat()
+    jobs = [{"job": Job("wanted", "1", "A사", "포지션", "u", due=soon),
+             "score": {"score": 80, "reasons": ["r1"], "concern": "c", "summary": "s"}},
+            {"job": Job("saramin", "2", "B사", "포지션2", "u2", due=None),
+             "score": {"score": 90, "reasons": ["r"], "concern": "c", "summary": "s"}}]
+    subj, text, html = render(jobs, ["사람인: 오류"], {"threshold": 75})
+    assert "마감 임박" in subj and "실패" in subj
+    assert text.index("A사") < text.index("B사")  # 임박 공고 우선
+    assert "예고 없이" in text

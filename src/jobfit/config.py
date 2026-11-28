@@ -42,7 +42,6 @@ class Settings:
     model: str = "sonnet"
     claude_bin: str = "claude"
     max_details: int = 20
-    max_list_per_category: int = 40
     max_runs_per_day: int = 2
     delay_min: float = 3
     delay_max: float = 7
@@ -61,7 +60,6 @@ def load_settings() -> Settings:
         model=_str("JOBFIT_MODEL", "sonnet"),
         claude_bin=_str("CLAUDE_BIN", "claude"),
         max_details=_int("MAX_DETAILS", 20),
-        max_list_per_category=_int("MAX_LIST_PER_CATEGORY", 40),
         max_runs_per_day=_int("MAX_RUNS_PER_DAY", 2),
         delay_min=_int("DELAY_MIN_SEC", 3),
         delay_max=_int("DELAY_MAX_SEC", 7),

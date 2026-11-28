@@ -1,43 +1,40 @@
-"""원티드 어댑터 (비로그인, robots.txt 준수).
+"""원티드 어댑터 — 링크 입력 방식 (비로그인).
 
-robots.txt 에서 /api/, /search 는 Disallow 이므로 직접 호출하지 않는다.
-허용 경로만 방문한다:
-  - 직무 목록  /wdlist/{직군}/{직무}  : Playwright로 렌더링 후 카드 링크 수집
-  - 공고 상세  /wd/{id}               : SSR된 __NEXT_DATA__ 파싱
+확인 결과(2026-11):
+- robots.txt: /api/, /search 등 Disallow, /wd/{id} 상세는 허용.
+- CloudFront가 HeadlessChrome UA를 403으로 차단 → 헤드리스 자동 탐색은 사이트의 기술적 조치에
+  해당하며 이용약관 제19조 7항(기술적 조치 무력화 금지)과 충돌하므로 하지 않는다.
+따라서 공고 '발견'은 사용자가 링크를 inputs/wanted_urls.txt 에 넣고,
+상세 수집만 정직한 UA의 소량 GET으로 수행한다.
 """
 from __future__ import annotations
 
 import json
-import random
 import re
-import time
 from pathlib import Path
-from typing import Iterable
-from urllib.parse import urlencode
 
 from .base import AdapterError, Job
+from .http import HTTPStatusError, get, polite_sleep
 
 BASE = "https://www.wanted.co.kr"
-CATEGORIES = json.loads((Path(__file__).with_name("wanted_categories.json")).read_text("utf-8"))
 SECTION_KEYS = [("intro", "소개"), ("main_tasks", "주요업무"), ("requirements", "자격요건"),
                 ("preferred_points", "우대사항"), ("benefits", "혜택 및 복지"),
                 ("hire_rounds", "채용 전형")]
+ID_RE = re.compile(r"wanted\.co\.kr/wd/(\d+)|^\s*(\d{4,})\s*$")
 
 
-def resolve_category(name_or_id) -> tuple[int, int]:
-    """'DevOps / 시스템 관리자' 또는 674 → (직군 id, 직무 id)."""
-    key = str(name_or_id).strip()
-    for c in CATEGORIES:
-        for j in c["jobs"]:
-            if key == str(j["id"]) or key.replace(" ", "") == j["title"].replace(" ", ""):
-                return c["id"], j["id"]
-    raise ValueError(f"원티드 직무 카테고리를 찾을 수 없음: {name_or_id}")
-
-
-def list_url(cat: int, job: int, years: int = -1, locations: Iterable[str] = ("all",)) -> str:
-    q = [("country", "kr"), ("job_sort", "job.latest_order"), ("years", years)]
-    q += [("locations", loc) for loc in locations]
-    return f"{BASE}/wdlist/{cat}/{job}?{urlencode(q)}"
+def read_ids(path: Path) -> list[str]:
+    """URL 또는 숫자 id 를 한 줄에 하나씩. # 주석 허용."""
+    if not path.exists():
+        return []
+    ids: list[str] = []
+    for line in path.read_text("utf-8").splitlines():
+        line = line.split("#")[0]
+        for m in ID_RE.finditer(line):
+            i = m.group(1) or m.group(2)
+            if i not in ids:
+                ids.append(i)
+    return ids
 
 
 def parse_detail(job_id: str, html: str) -> Job:
@@ -70,61 +67,26 @@ def parse_detail(job_id: str, html: str) -> Job:
 class WantedAdapter:
     site = "wanted"
 
-    def __init__(self, *, delay=(3.0, 7.0), headless: bool = True, log=print):
+    def __init__(self, ids: list[str], *, delay=(3.0, 7.0), log=print):
+        self.ids = ids
         self.delay = delay
-        self.headless = headless
         self.log = log
-        self._pw = self._browser = self._page = None
 
-    # --- lifecycle ---
-    def __enter__(self):
-        from playwright.sync_api import sync_playwright
-        self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.launch(headless=self.headless)
-        ctx = self._browser.new_context(locale="ko-KR", viewport={"width": 1280, "height": 900})
-        self._page = ctx.new_page()
-        return self
-
-    def __exit__(self, *exc):
-        if self._browser:
-            self._browser.close()
-        if self._pw:
-            self._pw.stop()
-
-    def _sleep(self):
-        time.sleep(random.uniform(*self.delay))
-
-    # --- 목록 ---
-    def list_job_ids(self, category, *, years: int = -1, locations=("all",), limit: int = 40) -> list[str]:
-        cat, job = resolve_category(category)
-        url = list_url(cat, job, years, locations)
-        self.log(f"  목록: {url}")
-        page = self._page
-        page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        try:
-            page.wait_for_selector('a[href^="/wd/"]', timeout=15000)
-        except Exception as e:
-            raise AdapterError(f"목록 카드 셀렉터 실패: {category}") from e
-        ids: list[str] = []
-        for _ in range(4):  # 소량만: 최대 몇 번 스크롤
-            hrefs = page.eval_on_selector_all('a[href^="/wd/"]', "els => els.map(e => e.getAttribute('href'))")
-            for h in hrefs:
-                m = re.match(r"^/wd/(\d+)", h or "")
-                if m and m.group(1) not in ids:
-                    ids.append(m.group(1))
-            if len(ids) >= limit:
+    def fetch(self, limit: int, skip=lambda job_id: False) -> list[Job]:
+        jobs: list[Job] = []
+        for job_id in self.ids:
+            if len(jobs) >= limit:
                 break
-            page.mouse.wheel(0, 2500)
-            time.sleep(random.uniform(1.5, 3.0))
-        self._sleep()
-        return ids[:limit]
-
-    # --- 상세 ---
-    def fetch_detail(self, job_id: str) -> Job:
-        page = self._page
-        resp = page.goto(f"{BASE}/wd/{job_id}", wait_until="domcontentloaded", timeout=30000)
-        if resp and resp.status >= 400:
-            raise AdapterError(f"wd/{job_id}: HTTP {resp.status}")
-        html = page.content()
-        self._sleep()
-        return parse_detail(job_id, html)
+            if skip(job_id):
+                continue
+            try:
+                html = get(f"{BASE}/wd/{job_id}")
+            except HTTPStatusError as e:
+                if e.status == 403:
+                    raise AdapterError("원티드가 요청을 차단함(403). 우회하지 않고 중단합니다.") from e
+                self.log(f"  wd/{job_id}: HTTP {e.status} (내려간 공고일 수 있음)")
+                continue
+            finally:
+                polite_sleep(*self.delay)
+            jobs.append(parse_detail(job_id, html))
+        return jobs
