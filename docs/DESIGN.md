@@ -61,3 +61,8 @@ preferences.example.yaml, .env.example
 - Playwright 의존성 제거(v0.1에서는 불필요). 잡코리아 도입 시(v0.2) 정책 확인 후 재검토.
 - 사이트는 `preferences.yaml` 의 `sites:` 에서 골라 쓰며 하나 이상 필요. 희망 조건(기업 규모·최소 연봉 등)은 데이터가 있으면 하드 필터, 없으면 평가 프롬프트에 반영.
 - 공고 원문 스냅샷을 SQLite에 보관(공고가 내려가도 로컬에서 확인 가능).
+
+## 추가 (사용자 요청 반영, 2026-11-29)
+- **아침 브리핑**: 실행마다 신규가 없어도 다이제스트 발송. 섹션 = 마감 임박(D-3, 과거 발송분 리마인더) / 오늘의 추천 / 상시채용. 모든 공고에 D-day.
+- **회사 채용 사이트 교차 확인**(`verify.py`): 임계값 이상 공고만, `claude -p --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --permission-mode dontAsk` 로 빈 임시 디렉터리에서 실행. 결과(지원 경로, 회사 공고 URL, 진행 여부, 마감일, 불일치)를 SQLite에 20시간 캐시. 회사 기준 마감이면 브리핑에서 제외.
+- **스케줄**(`schedule.py`): v0.2 항목을 앞당김. macOS launchd(로그인 셸로 PATH·Claude 인증 유지), Linux cron/Windows schtasks 는 명령 출력.
