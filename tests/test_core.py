@@ -78,3 +78,31 @@ def test_closed_and_inputs(tmp_path):
     (tmp_path / "wanted_urls.txt").write_text("https://www.wanted.co.kr/wd/1", "utf-8")
     assert [p.name for p, _ in collect([tmp_path])] == ["resume.md"]
     assert reject_reason(Job("wanted", "1", "A", "B", "u", status="close"), {}) == "마감된 공고"
+
+
+def test_dday_and_digest_sections():
+    from jobfit.notify.email import dday
+    t = date.today()
+    assert dday(t.isoformat()) == "D-DAY"
+    assert dday((t + timedelta(days=1)).isoformat()) == "D-1"
+    assert dday(None) == "상시"
+    sc = {"score": 88, "reasons": ["r"], "concern": "c", "summary": "s"}
+    ext = Job("wanted", "9", "C사", "아키텍트", "https://www.wanted.co.kr/wd/9",
+              due=(t + timedelta(days=10)).isoformat(), apply_type="company_site", apply_url="https://c.career/1")
+    v = {"apply_channel": "company_site", "company_posting_url": "https://c.career/1", "found_on_company_site": True,
+         "status": "open", "deadline": "2026-12-01", "mismatches": ["마감일: 플랫폼 12/9, 회사 12/1"], "note": "회원가입 필요"}
+    rem = Job("saramin", "8", "D사", "MLOps", "u8", due=(t + timedelta(days=1)).isoformat())
+    subj, text, html = render([{"job": ext, "score": sc, "verify": v}], [], {"threshold": 75},
+                              reminders=[{"job": rem, "score": sc, "reminder": True}])
+    assert "D-1" in subj
+    assert text.index("마감 임박") < text.index("오늘의 추천")
+    assert "회사 채용 사이트에서 지원 → https://c.career/1" in text
+    assert "⚠ 플랫폼과 다름" in text and "리마인더" in text and "플랫폼 원문" in text
+
+
+def test_launchd_plist(tmp_path):
+    import plistlib
+    from jobfit.schedule import build_plist
+    d = plistlib.loads(build_plist(tmp_path, 8, 0))
+    assert d["StartCalendarInterval"] == {"Hour": 8, "Minute": 0}
+    assert "uv run jobfit run" in d["ProgramArguments"][-1]

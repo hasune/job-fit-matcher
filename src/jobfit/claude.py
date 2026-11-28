@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
 
 
 class ClaudeError(RuntimeError):
@@ -16,15 +17,21 @@ class ClaudeError(RuntimeError):
 
 def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
              claude_bin: str = "claude", system: str | None = None,
+             tools: tuple[str, ...] = (), max_turns: int = 3,
              timeout: int = 300) -> dict:
+    """tools 가 비어 있으면 도구 없이, 있으면 그 도구만 허용(그 외 전부 차단)한다."""
     cmd = [claude_bin, "-p", "--output-format", "json",
            "--json-schema", json.dumps(schema, ensure_ascii=False),
-           "--tools", "", "--model", model, "--max-turns", "3"]
+           "--tools", ",".join(tools), "--model", model, "--max-turns", str(max_turns)]
+    if tools:
+        cmd += ["--allowedTools", ",".join(tools), "--permission-mode", "dontAsk"]
     if system:
         cmd += ["--append-system-prompt", system]
     try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-                              timeout=timeout)
+        # 빈 임시 폴더에서 실행 → 프로젝트 파일·설정이 컨텍스트에 섞이지 않음
+        with tempfile.TemporaryDirectory(prefix="jobfit-") as cwd:
+            proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
+                                  timeout=timeout, cwd=cwd)
     except FileNotFoundError as e:
         raise ClaudeError(f"Claude CLI를 찾을 수 없음: {claude_bin}") from e
     except subprocess.TimeoutExpired as e:

@@ -43,6 +43,8 @@ class Settings:
     claude_bin: str = "claude"
     max_details: int = 20
     max_runs_per_day: int = 2
+    verify: bool = True
+    max_verify: int = 8
     delay_min: float = 3
     delay_max: float = 7
 
@@ -61,6 +63,8 @@ def load_settings() -> Settings:
         claude_bin=_str("CLAUDE_BIN", "claude"),
         max_details=_int("MAX_DETAILS", 20),
         max_runs_per_day=_int("MAX_RUNS_PER_DAY", 2),
+        verify=_str("VERIFY_COMPANY_SITE", "true").lower() not in ("0", "false", "no"),
+        max_verify=_int("MAX_VERIFY", 8),
         delay_min=_int("DELAY_MIN_SEC", 3),
         delay_max=_int("DELAY_MAX_SEC", 7),
     )

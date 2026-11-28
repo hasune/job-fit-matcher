@@ -10,6 +10,8 @@ from .filters import reject_reason
 from .notify import email
 from .scoring import score_job
 from .store import Store
+from .verify import verify_job
+from .adapters.base import Job
 
 
 def build_adapters(prefs: dict, profile: dict, settings, log):
@@ -88,15 +90,50 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             if sc["score"] >= settings.fit_threshold and not store.was_sent(job.site, job.job_id):
                 hits.append({"job": job, "score": sc})
 
-    subject, text, html_body = email.render(hits, failures, stats)
+    # --- 지원처 확인: 회사 채용 사이트 교차 검증 (임계값 이상만) ---
+    hits.sort(key=lambda h: -h["score"]["score"])
+    dropped, kept = [], []
+    stats["verified"] = 0
+    for i, h in enumerate(hits):
+        j = h["job"]
+        v = store.get_verification(j.site, j.job_id)
+        if v is None and settings.verify and i < settings.max_verify:
+            log(f"  회사 사이트 확인: {j.company} / {j.position}")
+            try:
+                v = verify_job(j, model=settings.model, claude_bin=settings.claude_bin)
+                store.save_verification(j.site, j.job_id, v)
+                stats["verified"] += 1
+            except ClaudeError as e:
+                failures.append(f"회사 사이트 확인 실패 {j.company}: {e}")
+        h["verify"] = v
+        if v and v.get("status") == "closed":
+            dropped.append({"job": j, "reason": "회사 사이트 기준 마감"})
+        else:
+            kept.append(h)
+    hits = kept
+
+    # --- 리마인더: 이전에 보낸 공고 중 마감 D-3 이내 ---
+    today_ids = {(h["job"].site, h["job"].job_id) for h in hits}
+    reminders = []
+    for raw in store.sent_due_within(email.URGENT_DAYS):
+        j = Job(**raw)
+        if (j.site, j.job_id) in today_ids:
+            continue
+        sc = store.get_score(j.site, j.job_id)
+        v = store.get_verification(j.site, j.job_id, max_age_hours=24 * 30)
+        if sc and not (v and v.get("status") == "closed"):
+            reminders.append({"job": j, "score": sc, "verify": v, "reminder": True})
+
+    subject, text, html_body = email.render(hits, failures, stats, reminders=reminders, dropped=dropped)
     if dry_run:
         log("\n===== (dry-run) 메일 미리보기 =====\n" + subject + "\n\n" + text)
-    elif hits or failures:
-        email.send(settings, subject, text, html_body)
-        store.mark_sent([(h["job"].site, h["job"].job_id) for h in hits])
-        log(f"메일 발송: {settings.notify_email} ({len(hits)}건)")
+        preview = config.DATA_DIR / "last_digest.html"
+        preview.write_text(html_body, "utf-8")
+        log(f"HTML 미리보기: {preview}")
     else:
-        log("임계값 이상 신규 공고가 없어 메일을 보내지 않았습니다.")
-    stats.update(hits=len(hits), failures=failures)
+        email.send(settings, subject, text, html_body)  # 매일 브리핑은 신규가 없어도 발송
+        store.mark_sent([(h["job"].site, h["job"].job_id) for h in hits])
+        log(f"메일 발송: {settings.notify_email} (추천 {len(hits)}건, 리마인더 {len(reminders)}건)")
+    stats.update(hits=len(hits), reminders=len(reminders), failures=failures)
     store.finish_run(run_id, "dry-run" if dry_run else "ok", stats)
     return stats

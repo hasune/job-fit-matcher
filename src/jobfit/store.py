@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SCHEMA = """
@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS scores (
   concern TEXT, scored_at TEXT, PRIMARY KEY (site, job_id));
 CREATE TABLE IF NOT EXISTS sent (
   site TEXT, job_id TEXT, sent_at TEXT, PRIMARY KEY (site, job_id));
+CREATE TABLE IF NOT EXISTS verifications (
+  site TEXT, job_id TEXT, result_json TEXT, checked_at TEXT, PRIMARY KEY (site, job_id));
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, status TEXT, stats_json TEXT);
 """
@@ -79,3 +81,25 @@ class Store:
         t = now()
         self.db.executemany("INSERT OR IGNORE INTO sent VALUES(?,?,?)", [(s, j, t) for s, j in items])
         self.db.commit()
+
+    # --- 지원처 확인 캐시 ---
+    def get_verification(self, site, job_id, max_age_hours: int = 20):
+        r = self.db.execute("SELECT result_json, checked_at FROM verifications WHERE site=? AND job_id=?",
+                            (site, job_id)).fetchone()
+        if not r or datetime.fromisoformat(r[1]) < datetime.now() - timedelta(hours=max_age_hours):
+            return None
+        return json.loads(r[0])
+
+    def save_verification(self, site, job_id, v: dict):
+        self.db.execute("INSERT OR REPLACE INTO verifications VALUES(?,?,?,?)",
+                        (site, job_id, json.dumps(v, ensure_ascii=False), now()))
+        self.db.commit()
+
+    # --- 리마인더: 이전에 보낸 공고 중 마감이 다가온 것 ---
+    def sent_due_within(self, days: int):
+        today = datetime.now().date()
+        rows = self.db.execute(
+            """SELECT j.raw_json FROM sent s JOIN jobs j ON j.site=s.site AND j.job_id=s.job_id
+               WHERE j.due IS NOT NULL AND substr(j.due,1,10) BETWEEN ? AND ?""",
+            (today.isoformat(), (today + timedelta(days=days)).isoformat())).fetchall()
+        return [json.loads(r[0]) for r in rows]

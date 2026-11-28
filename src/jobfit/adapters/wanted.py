@@ -61,6 +61,9 @@ def parse_detail(job_id: str, html: str) -> Job:
         status=data.get("status") or "",
         sections={label: (data.get(k) or "").replace("​", "").strip()
                   for k, label in SECTION_KEYS},
+        # out_link 가 있으면 회사 채용 사이트에서 지원하는 공고
+        apply_type="company_site" if data.get("out_link") else "platform",
+        apply_url=data.get("out_link") or "",
     )
 
 

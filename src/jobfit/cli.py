@@ -18,6 +18,9 @@ def main(argv=None):
     r.add_argument("--force", action="store_true", help="하루 실행 한도 무시")
     sub.add_parser("test-mail", help="SMTP 설정 확인용 테스트 메일")
     sub.add_parser("doctor", help="설정 점검")
+    sc = sub.add_parser("schedule", help="매일 자동 실행 등록/해제")
+    sc.add_argument("action", choices=["install", "uninstall", "status"])
+    sc.add_argument("--time", default="08:00", help="HH:MM (기본 08:00)")
     a = ap.parse_args(argv)
     settings = config.load_settings()
 
@@ -35,6 +38,13 @@ def main(argv=None):
         from .notify.email import send
         send(settings, "[job-fit] 테스트 메일", "SMTP 설정이 정상입니다.", "<p>SMTP 설정이 정상입니다.</p>")
         print(f"발송 완료 → {settings.notify_email}")
+    elif a.cmd == "schedule":
+        from . import schedule
+        if a.action == "install":
+            hh, mm = (int(x) for x in a.time.split(":"))
+            print(schedule.install(config.ROOT.resolve(), hh, mm))
+        else:
+            print(getattr(schedule, a.action)())
     elif a.cmd == "doctor":
         import os
         import shutil
