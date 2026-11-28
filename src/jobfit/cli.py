@@ -54,6 +54,7 @@ def main(argv=None):
             ("profile.yaml", config.PROFILE_PATH.exists()),
             ("preferences.yaml", config.PREFS_PATH.exists()),
             ("sites 하나 이상", any((prefs.get("sites") or {}).values())),
+            ("sites: " + ", ".join(k for k, v in (prefs.get("sites") or {}).items() if v), True),
             ("SMTP 설정", bool(settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.notify_email)),
         ]
         if (prefs.get("sites") or {}).get("saramin"):

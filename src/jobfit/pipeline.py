@@ -33,8 +33,16 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
         ids = read_ids(config.INPUTS_DIR / "wanted_urls.txt")
         if ids:
             adapters.append(WantedAdapter(ids, delay=(settings.delay_min, settings.delay_max), log=log))
-        else:
+        elif not sites.get("websearch"):
             problems.append("원티드: inputs/wanted_urls.txt 에 공고 링크가 없습니다")
+    if sites.get("websearch"):
+        from .adapters.websearch import WebSearchAdapter
+        try:
+            adapters.append(WebSearchAdapter(
+                keywords=keywords[:10], prefs=prefs, model=settings.model, claude_bin=settings.claude_bin,
+                delay=(settings.delay_min, settings.delay_max), log=log))
+        except AdapterError as e:
+            problems.append(f"웹 검색: {e}")
     if sites.get("jobkorea"):
         problems.append("잡코리아: v0.2 에서 지원 예정")
     return adapters, problems
@@ -64,7 +72,9 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     for ad in adapters:
         log(f"[{ad.site}] 수집 중")
         try:
-            jobs = ad.fetch(settings.max_details, skip=lambda jid, s=ad.site: store.was_sent(s, jid))
+            kw = {"skip_wanted": lambda jid: store.was_sent("wanted", jid)} if ad.site == "websearch" else {}
+            jobs = ad.fetch(settings.max_details, skip=lambda jid, s=ad.site: store.was_sent(
+                "company" if s == "websearch" else s, jid), **kw)
         except (AdapterError, OSError) as e:
             failures.append(f"{ad.site}: {config.redact(str(e))}")
             log(f"  실패: {failures[-1]}")
@@ -97,6 +107,11 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     for i, h in enumerate(hits):
         j = h["job"]
         v = store.get_verification(j.site, j.job_id)
+        if v is None and j.site == "company":
+            # 이미 회사 채용 페이지에서 직접 읽은 공고 → 별도 교차 확인 불필요
+            v = {"apply_channel": "company_site", "company_posting_url": j.url, "found_on_company_site": True,
+                 "status": "open" if j.status != "close" else "closed", "deadline": j.due or "상시",
+                 "mismatches": [], "note": j.sections.get("지원 방법", "")}
         if v is None and settings.verify and i < settings.max_verify:
             log(f"  회사 사이트 확인: {j.company} / {j.position}")
             try:

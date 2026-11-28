@@ -106,3 +106,12 @@ def test_launchd_plist(tmp_path):
     d = plistlib.loads(build_plist(tmp_path, 8, 0))
     assert d["StartCalendarInterval"] == {"Hour": 8, "Minute": 0}
     assert "uv run jobfit run" in d["ProgramArguments"][-1]
+
+
+def test_websearch_classify():
+    from jobfit.adapters.websearch import classify, company_job_id
+    assert classify("https://www.wanted.co.kr/wd/123?utm=x") == "wanted"
+    assert classify("https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=1") == "skip"
+    assert classify("https://www.wanted.co.kr/search?query=a") == "skip"
+    assert classify("https://career.hyundai-autoever.com/ko/o/12345") == "company"
+    assert company_job_id("https://a.greetinghr.com/o/1?x=1") == company_job_id("https://a.greetinghr.com/o/1")

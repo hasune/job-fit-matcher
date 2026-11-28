@@ -15,7 +15,7 @@ import ssl
 from datetime import date
 from email.message import EmailMessage
 
-SITE_NAMES = {"saramin": "사람인", "wanted": "원티드", "jobkorea": "잡코리아"}
+SITE_NAMES = {"saramin": "사람인", "wanted": "원티드", "jobkorea": "잡코리아", "company": "회사 채용 사이트"}
 WEEKDAYS = "월화수목금토일"
 URGENT_DAYS = 3
 

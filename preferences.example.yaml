@@ -5,6 +5,7 @@
 sites:
   saramin: true        # .env 에 SARAMIN_API_KEY 필요 (공식 오픈 API)
   wanted: false        # inputs/wanted_urls.txt 에 공고 링크를 넣는 방식
+  websearch: true      # 키 불필요. Claude 웹 검색으로 원티드·회사 채용 사이트 공고 탐색
   # jobkorea: v0.2 예정
 
 # ---- 검색 ----
