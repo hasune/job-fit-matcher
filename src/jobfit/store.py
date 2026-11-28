@@ -1,0 +1,81 @@
+"""로컬 SQLite 기록: 본 공고(원문 스냅샷 포함)·점수·발송 여부·실행 이력."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+  site TEXT, job_id TEXT, company TEXT, position TEXT, due TEXT, url TEXT,
+  raw_json TEXT, first_seen TEXT, last_seen TEXT,
+  PRIMARY KEY (site, job_id));
+CREATE TABLE IF NOT EXISTS scores (
+  site TEXT, job_id TEXT, score INTEGER, breakdown_json TEXT, reasons_json TEXT,
+  concern TEXT, scored_at TEXT, PRIMARY KEY (site, job_id));
+CREATE TABLE IF NOT EXISTS sent (
+  site TEXT, job_id TEXT, sent_at TEXT, PRIMARY KEY (site, job_id));
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, status TEXT, stats_json TEXT);
+"""
+
+
+def now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+class Store:
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path)
+        self.db.executescript(SCHEMA)
+
+    def runs_today(self) -> int:
+        today = datetime.now().date().isoformat()
+        return self.db.execute(
+            "SELECT COUNT(*) FROM runs WHERE started_at >= ? AND status != 'dry-run'", (today,)).fetchone()[0]
+
+    def start_run(self, status="running") -> int:
+        cur = self.db.execute("INSERT INTO runs(started_at,status) VALUES(?,?)", (now(), status))
+        self.db.commit()
+        return cur.lastrowid
+
+    def finish_run(self, run_id: int, status: str, stats: dict):
+        self.db.execute("UPDATE runs SET status=?, stats_json=? WHERE id=?",
+                        (status, json.dumps(stats, ensure_ascii=False), run_id))
+        self.db.commit()
+
+    def known(self, site: str, job_id: str) -> bool:
+        return self.db.execute("SELECT 1 FROM jobs WHERE site=? AND job_id=?", (site, job_id)).fetchone() is not None
+
+    def upsert_job(self, job):
+        t = now()
+        self.db.execute(
+            """INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(site,job_id) DO UPDATE SET last_seen=excluded.last_seen,
+               due=excluded.due, raw_json=excluded.raw_json""",
+            (job.site, job.job_id, job.company, job.position, job.due, job.url,
+             json.dumps(job.to_dict(), ensure_ascii=False), t, t))
+        self.db.commit()
+
+    def get_score(self, site, job_id):
+        r = self.db.execute("SELECT score, breakdown_json, reasons_json, concern FROM scores WHERE site=? AND job_id=?",
+                            (site, job_id)).fetchone()
+        if not r:
+            return None
+        return {"score": r[0], "breakdown": json.loads(r[1]), "reasons": json.loads(r[2]), "concern": r[3]}
+
+    def save_score(self, site, job_id, s: dict):
+        self.db.execute("INSERT OR REPLACE INTO scores VALUES(?,?,?,?,?,?,?)",
+                        (site, job_id, s["score"], json.dumps(s.get("breakdown", {}), ensure_ascii=False),
+                         json.dumps(s.get("reasons", []), ensure_ascii=False), s.get("concern", ""), now()))
+        self.db.commit()
+
+    def was_sent(self, site, job_id) -> bool:
+        return self.db.execute("SELECT 1 FROM sent WHERE site=? AND job_id=?", (site, job_id)).fetchone() is not None
+
+    def mark_sent(self, items):
+        t = now()
+        self.db.executemany("INSERT OR IGNORE INTO sent VALUES(?,?,?)", [(s, j, t) for s, j in items])
+        self.db.commit()
