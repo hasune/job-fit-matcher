@@ -1,0 +1,21 @@
+# 비밀 정보 — 절대 커밋 금지
+.env
+.env.*
+!.env.example
+
+# 사용자 개인 문서·프로필·수집 데이터
+inputs/
+data/
+preferences.yaml
+profile.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+.DS_Store

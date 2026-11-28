@@ -1,0 +1,55 @@
+# 설계안 — v0.1 (비로그인 · 원티드 · 메일 · 수동 실행)
+
+## 범위
+- 포함: 문서 → 프로필 추출(사용자 확인), 원티드 공개 목록/상세 수집, Claude 적합도 평가, 임계값 이상 메일 발송, SQLite 기록
+- 제외(이후 마일스톤): 잡코리아·사람인, 로그인 모드, 슬랙·디스코드, 배치 등록, 자가 복구 셀렉터
+
+## 디렉토리 구조
+```
+.claude/skills/job-fit-matcher/SKILL.md   # Claude Code 스킬 (대화형 진입점)
+src/jobfit/
+  cli.py            # `jobfit profile | run | test-mail` 진입점
+  config.py         # .env / preferences.yaml 로드, 기본값
+  documents.py      # PDF·DOCX·MD → 텍스트
+  claude.py         # `claude -p` 서브프로세스 래퍼 (JSON 스키마 강제)
+  profile.py        # 프로필 추출 → profile.yaml
+  adapters/
+    base.py         # Job 데이터클래스, Adapter 인터페이스
+    wanted.py       # Playwright 기반 원티드 어댑터
+  scoring.py        # 공고별 적합도 평가
+  notify/email.py   # SMTP 메일 발송 (텍스트 + HTML)
+  store.py          # SQLite (data/jobfit.db)
+inputs/             # 사용자 이력서 등 (gitignore)
+data/               # DB·로그 (gitignore)
+preferences.example.yaml, .env.example
+```
+
+## 스킬(SKILL.md) 형태
+- frontmatter `name`, `description`(트리거: "채용 공고 매칭", "공고 찾아줘" 등)
+- 본문은 절차서: ① 입력 문서 경로 확인(없으면 사용자에게 질문) → ② `uv run jobfit profile` 실행 후 profile.yaml을 요약해 사용자 확인·수정 → ③ preferences.yaml 확인 → ④ `uv run jobfit run` 실행 → ⑤ 결과 요약 보고.
+- 무거운 작업(수집·평가·메일)은 전부 CLI가 수행 → 스킬은 오케스트레이션만. 나중에 배치(launchd/cron)에서도 같은 CLI를 그대로 사용.
+
+## 배치 실행 시 Claude 호출 방식
+- `claude -p --output-format json --json-schema <schema> --tools "" --model <JOBFIT_MODEL>` 를 subprocess로 호출, 프롬프트는 stdin.
+  - 도구 비활성화(`--tools ""`)로 공고 본문의 프롬프트 인젝션이 도구 실행으로 이어지지 않게 함.
+  - 결과는 `structured_output` 필드(JSON 스키마 검증)에서 읽음.
+- 사용자의 Claude Code 로그인/구독을 그대로 사용 → 별도 API 키 불필요. (원하면 `ANTHROPIC_API_KEY` 환경변수로도 동작)
+- 공고 1건 = 호출 1회. 이미 점수가 있는 공고는 재평가하지 않음(비용 절감).
+- 평가 전 로컬 사전 필터(제외 키워드/기업, 연차 범위, 제목 키워드)로 호출 수를 줄임.
+
+## 원티드 수집 방식 (robots.txt 준수)
+- robots.txt: `/api/`, `/search` Disallow → **검색 페이지와 API를 직접 호출하지 않음.**
+- 허용 경로만 방문: 직군 목록 `/wdlist/{직군}/{직무}` (Playwright로 렌더링, 스크롤로 소량 로드) → 상세 `/wd/{id}` (`__NEXT_DATA__`의 SSR 데이터 파싱).
+- 키워드 검색 대신: 프로필에서 직군/직무 카테고리 + 제목 키워드를 생성하고 목록을 로컬에서 필터.
+- 요청 간 랜덤 지연(기본 3–7초), 실행당 상세 최대 `MAX_DETAILS`(기본 20), 하루 실행 `MAX_RUNS_PER_DAY`(기본 2). IP 변경·캡차 우회 없음.
+
+## 메일 발송
+- 표준 라이브러리 `smtplib` + STARTTLS(587) / SSL(465). `.env`: `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, NOTIFY_EMAIL`.
+- Gmail은 앱 비밀번호 사용. 비밀번호는 로그에 남기지 않음.
+- 본문: 스펙 §9 형식(점수, 회사—포지션, 마감, 핏 3줄, 우려 1줄, 링크), 마감 3일 이내 강조, 사이트 실패 시 실패 표시. `--dry-run`은 발송 없이 콘솔 출력.
+
+## 저장 (SQLite)
+- `jobs`(site, job_id, company, position, due, url, raw_json, first_seen)
+- `scores`(site, job_id, score, breakdown_json, reasons, concern, scored_at)
+- `sent`(site, job_id, sent_at) — 이전 발송 공고 제외
+- `runs`(started_at, status, stats_json) — 하루 실행 횟수 제한
