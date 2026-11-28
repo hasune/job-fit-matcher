@@ -72,8 +72,8 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     for ad in adapters:
         log(f"[{ad.site}] 수집 중")
         try:
-            kw = {"skip_wanted": lambda jid: store.was_sent("wanted", jid)} if ad.site == "websearch" else {}
-            jobs = ad.fetch(settings.max_details, skip=lambda jid, s=ad.site: store.was_sent(
+            kw = {"skip_wanted": lambda jid: store.skip("wanted", jid)} if ad.site == "websearch" else {}
+            jobs = ad.fetch(settings.max_details, skip=lambda jid, s=ad.site: store.skip(
                 "company" if s == "websearch" else s, jid), **kw)
         except (AdapterError, OSError) as e:
             failures.append(f"{ad.site}: {config.redact(str(e))}")

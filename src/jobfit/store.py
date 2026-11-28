@@ -74,6 +74,19 @@ class Store:
                          json.dumps(s.get("reasons", []), ensure_ascii=False), s.get("concern", ""), now()))
         self.db.commit()
 
+    def is_closed(self, site, job_id) -> bool:
+        """이미 마감으로 확인된 공고(플랫폼 상태 또는 회사 사이트 확인)."""
+        r = self.db.execute("SELECT json_extract(raw_json,'$.status') FROM jobs WHERE site=? AND job_id=?",
+                            (site, job_id)).fetchone()
+        if r and r[0] == "close":
+            return True
+        v = self.db.execute("SELECT json_extract(result_json,'$.status') FROM verifications WHERE site=? AND job_id=?",
+                            (site, job_id)).fetchone()
+        return bool(v and v[0] == "closed")
+
+    def skip(self, site, job_id) -> bool:
+        return self.was_sent(site, job_id) or self.is_closed(site, job_id)
+
     def was_sent(self, site, job_id) -> bool:
         return self.db.execute("SELECT 1 FROM sent WHERE site=? AND job_id=?", (site, job_id)).fetchone() is not None
 

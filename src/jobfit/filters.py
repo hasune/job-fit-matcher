@@ -33,11 +33,11 @@ def reject_reason(job: Job, prefs: dict) -> str | None:
         if c and c in job.company:
             return f"제외 기업: {c}"
     yrs = prefs.get("years") or {}
-    lo, hi = yrs.get("min"), yrs.get("max")
+    hi = yrs.get("max")
     if hi is not None and job.years_from is not None and job.years_from > hi:
         return f"요구 연차 {job.years_from}년+ > 희망 최대 {hi}년"
-    if lo is not None and job.years_to is not None and 0 < job.years_to < lo:
-        return f"요구 연차 ~{job.years_to}년 < 희망 최소 {lo}년"
+    # 요구 연차 상한(years_to)은 플랫폼 구조화 필드가 본문과 다른 경우가 많아(예: 필드 0~1년, 본문 9년+)
+    # 하드 필터에 쓰지 않는다. 레벨 판단은 본문을 읽는 Claude 평가에 맡긴다.
     types = prefs.get("employment_types") or []
     if types and job.employment_type:
         names = [a for t in types for a in EMPLOYMENT_ALIASES.get(t, [t])]

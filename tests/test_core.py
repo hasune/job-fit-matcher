@@ -57,6 +57,8 @@ def test_filters():
                              "employment_types": ["regular"]}) is None
     assert "연봉" in reject_reason(j, {"salary_min_manwon": 7000})
     assert "연차" in reject_reason(j, {"years": {"max": 5}})
+    # 상한 필드(years_to)는 신뢰하지 않음: 0~1년으로 표기돼도 제외하지 않는다
+    assert reject_reason(Job("wanted", "1", "A", "Lead", "u", years_from=0, years_to=1), {"years": {"min": 7}}) is None
     assert "제외" in reject_reason(j, {"exclude_keywords": ["아키텍트"]})
 
 
