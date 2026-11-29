@@ -29,6 +29,7 @@
 | ⏰ **D-day first** | Closing soon (≤3 days) → today's picks → open-ended. When the board and the company disagree on the deadline, the **earlier** one wins. Jobs you saw before come back as reminders when the deadline nears. |
 | 🌏 **Pick countries and language** | Korea, US, Canada, Australia, Japan (any mix). Briefing and Claude's write-ups in English, Korean, or Japanese. Visa sponsorship is taken into account for jobs abroad. |
 | 📮 **Your channel, your schedule** | Email, Slack, Discord, Telegram — one or several, once or several times a day. The first briefing of the day is the full digest; later ones only when something new shows up. |
+| 🧭 **Asks the right questions** | A structured interview adapts to your career stage (student, new grad, junior → senior, lead, executive, career changer, returning) and each country's hiring culture — work authorization, base vs total comp, 新卒/中途, 正社員, 포괄임금, 병역특례 … — and scoring weights follow your stage and priorities. |
 | 👀 **Watch companies** | List the companies you care about; their careers pages are checked on every run. |
 | 🔒 **Runs on your machine** | Résumé, accounts, and tokens stay local. No server, no sign-up. |
 
@@ -127,6 +128,19 @@ notify:
 | Telegram | `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_CHAT_ID` |
 
 Scheduling: macOS launchd (runs right after wake if the Mac was asleep), Linux cron, Windows Task Scheduler commands are printed for you.
+
+## 💸 Usage & cost
+
+Measured on real runs (Nov 2026, model `sonnet`). With a Claude **Pro/Max subscription** there's no per-call bill — runs draw from your plan's usage limits. With an **API key**, the figures below are what you pay.
+
+| Run | Time | Claude calls | ≈ API cost |
+|---|---|---|---|
+| 🇰🇷 Korea, web search + 1 watched company | 8.3 min | 20 | $2.25 |
+| 🇺🇸 US, web search + 2 ATS boards | 5.9 min | 26 | $1.66 |
+
+Per step (approx.): discovery search $0.6–1.1 · reading a page $0.04–0.05 · scoring $0.03–0.04 per job · lead lookup / watched company / careers-page check $0.2–0.3 each · **ATS boards (Greenhouse/Lever/Ashby): free** (official API, no AI). Already-scored jobs are never re-scored, so later runs are cheaper.
+
+A daily run is typically **5–15 minutes and $1.5–3 at API prices** (~$45–90/month). To reduce it: lower `MAX_DETAILS` / `MAX_VERIFY` in `.env`, watch companies via `ats:` boards instead of AI browsing, raise `FIT_THRESHOLD` (fewer careers-page checks), or set `JOBFIT_MODEL=haiku`. Every run prints its usage, and it's stored in `data/jobfit.db`.
 
 ## 🔒 Privacy & security
 - `.env`, `inputs/`, `profile.yaml`, `preferences.yaml`, `data/` are git-ignored.
