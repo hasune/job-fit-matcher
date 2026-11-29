@@ -65,7 +65,8 @@ def verify_text(job, v: dict | None) -> tuple[str, str]:
     if not v:
         return "회사 사이트 교차 확인 안 됨", "none"
     if v.get("mismatches"):
-        return "⚠ 플랫폼과 다름: " + " / ".join(v["mismatches"]), "warn"
+        diffs = [m if len(m) <= 90 else m[:88] + "…" for m in v["mismatches"][:3]]
+        return "⚠ 플랫폼과 다름: " + " / ".join(diffs), "warn"
     if v.get("found_on_company_site"):
         dl = v.get("deadline") or "미기재"
         return f"✔ 회사 사이트에서 확인 (진행중 · 마감 {dl})", "ok"
