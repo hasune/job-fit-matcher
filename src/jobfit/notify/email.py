@@ -34,6 +34,13 @@ def dday(due: str | None) -> str:
     return "D-DAY" if d == 0 else (f"D-{d}" if d > 0 else "마감")
 
 
+def _due_short(due: str | None) -> str:
+    if not due:
+        return "상시·채용시 마감"
+    d = date.fromisoformat(due[:10])
+    return f"{d.month}/{d.day}({WEEKDAYS[d.weekday()]}) 마감"
+
+
 def due_text(due: str | None) -> str:
     if not due:
         return "상시·채용시 마감 (예고 없이 내려갈 수 있음)"
@@ -41,9 +48,20 @@ def due_text(due: str | None) -> str:
     return f"{d.month}/{d.day}({WEEKDAYS[d.weekday()]}) 마감 · {dday(due)}"
 
 
-def is_urgent(job) -> bool:
-    d = days_left(job.due)
+def is_urgent(due: str | None) -> bool:
+    d = days_left(due)
     return d is not None and 0 <= d <= URGENT_DAYS
+
+
+def effective_due(job, v: dict | None) -> str | None:
+    """플랫폼 마감일과 회사 사이트 마감일 중 더 빠른 날짜 (지원은 빠른 쪽 기준으로 준비해야 함)."""
+    dates = []
+    for d in (job.due, (v or {}).get("deadline")):
+        try:
+            dates.append(date.fromisoformat(str(d)[:10]).isoformat())
+        except ValueError:
+            pass
+    return min(dates) if dates else None
 
 
 def apply_text(job, v: dict | None) -> tuple[str, str]:
@@ -52,7 +70,7 @@ def apply_text(job, v: dict | None) -> tuple[str, str]:
     ch = (v or {}).get("apply_channel") or job.apply_type
     url = (v or {}).get("company_posting_url") or job.apply_url
     if ch == "company_site":
-        return "회사 채용 사이트에서 지원", url or job.url
+        return "회사 사이트에서 지원", url or job.url
     if ch == "email":
         return "이메일 지원 (원문 확인)", job.url
     if ch == "platform":
@@ -60,26 +78,15 @@ def apply_text(job, v: dict | None) -> tuple[str, str]:
     return "지원 경로 확인 필요", job.url
 
 
-def verify_text(job, v: dict | None) -> tuple[str, str]:
-    """(설명, 상태: ok | warn | none)"""
-    if not v:
-        return "회사 사이트 교차 확인 안 됨", "none"
-    if v.get("mismatches"):
-        diffs = [m if len(m) <= 90 else m[:88] + "…" for m in v["mismatches"][:3]]
-        return "⚠ 플랫폼과 다름: " + " / ".join(diffs), "warn"
-    if v.get("found_on_company_site"):
-        dl = v.get("deadline") or "미기재"
-        return f"✔ 회사 사이트에서 확인 (진행중 · 마감 {dl})", "ok"
-    return "회사 사이트에서 공고를 찾지 못함 — 플랫폼 공고 기준", "none"
-
-
 def _card_text(it) -> list[str]:
     j, s, v = it["job"], it["score"], it.get("verify")
     ap, link = apply_text(j, v)
-    vt, _ = verify_text(j, v)
+    vt, _, vitems = _verify_parts(v)
+    if vitems:
+        vt += ": " + " / ".join(vitems)
     tag = " (리마인더)" if it.get("reminder") else ""
-    out = [f"[{dday(j.due)}] [{s['score']}점] {j.company} — {j.position}{tag}",
-           f"  마감: {due_text(j.due)}",
+    out = [f"[{dday(it['due'])}] [{s['score']}점] {j.company} — {j.position}{tag}",
+           f"  마감: {due_text(it['due'])}",
            *[f"  • 핏: {r}" for r in s.get("reasons", [])],
            f"  • 우려: {s.get('concern', '')}"]
     if s.get("summary"):
@@ -92,92 +99,91 @@ def _card_text(it) -> list[str]:
     return out + [""]
 
 
-def _card_html(it) -> str:
-    e = html.escape
+def _verify_parts(v: dict | None) -> tuple[str, str, list[str]]:
+    """(제목, 상태 ok|warn|none, 세부 항목)"""
+    if not v:
+        return "회사 사이트 교차 확인 안 됨", "none", []
+    if v.get("mismatches"):
+        return "⚠ 회사 채용 사이트 내용과 다름", "warn", list(v["mismatches"][:3])
+    if v.get("found_on_company_site"):
+        return f"✔ 회사 채용 사이트에서 확인 · 진행중 · 마감 {v.get('deadline') or '미기재'}", "ok", []
+    return "회사 사이트에서 공고를 찾지 못함 — 플랫폼 공고 기준", "none", []
+
+
+def _card_data(it) -> dict:
     j, s, v = it["job"], it["score"], it.get("verify")
-    ap, link = apply_text(j, v)
-    vt, state = verify_text(j, v)
-    vcolor = {"ok": "#2b8a3e", "warn": "#c92a2a"}.get(state, "#868e96")
-    urgent = is_urgent(j)
-    badge_bg = "#e03131" if urgent else ("#495057" if j.due is None else "#1971c2")
-    reasons = "".join(f"<li>{e(r)}</li>" for r in s.get("reasons", []))
-    extra = f"<div style='font-size:12px;color:#495057'>참고: {e(v['note'])}</div>" if v and v.get("note") else ""
-    rem = " <span style='font-size:12px;color:#868e96'>리마인더</span>" if it.get("reminder") else ""
-    plat = (f" · <a href='{e(j.url)}' style='color:#868e96'>플랫폼 원문</a>" if link != j.url else "")
-    return (
-        "<div style='margin:0 0 14px;padding:14px 16px;border:1px solid #dee2e6;border-radius:8px'>"
-        f"<div><span style='background:{badge_bg};color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;"
-        f"font-weight:700'>{e(dday(j.due))}</span> <span style='font-weight:700;color:#1c7ed6'>{s['score']}점</span>"
-        f"{rem}</div>"
-        f"<div style='font-size:16px;font-weight:700;margin:6px 0 2px'>{e(j.company)} — {e(j.position)}</div>"
-        f"<div style='font-size:13px;color:#495057'>{e(due_text(j.due))} · {e(SITE_NAMES.get(j.site, j.site))}"
-        f"{' · ' + e(j.location) if j.location else ''}</div>"
-        f"<ul style='margin:8px 0;padding-left:18px;font-size:14px'>{reasons}"
-        f"<li style='color:#e8590c'>우려: {e(s.get('concern', ''))}</li></ul>"
-        + (f"<div style='font-size:13px;color:#343a40;margin-bottom:6px'>{e(s['summary'])}</div>" if s.get("summary") else "")
-        + f"<div style='font-size:13px;color:{vcolor}'>{e(vt)}</div>{extra}"
-        f"<div style='margin-top:8px;font-size:14px'><a href='{e(link)}' style='font-weight:700'>{e(ap)} →</a>{plat}</div>"
-        "</div>")
+    label, link = apply_text(j, v)
+    vt, vs, vitems = _verify_parts(v)
+    return {
+        "dday": dday(it["due"]), "days": days_left(it["due"]), "score": s["score"],
+        "company": j.company, "position": j.position, "reminder": bool(it.get("reminder")),
+        "meta": [_due_short(it["due"]), j.location, SITE_NAMES.get(j.site, j.site)],
+        "reasons": s.get("reasons", []), "concern": s.get("concern", ""), "summary": s.get("summary", ""),
+        "verify_title": vt, "verify_state": vs, "verify_items": vitems, "note": (v or {}).get("note", ""),
+        "apply_label": label, "apply_url": link, "platform_url": j.url if link != j.url else "",
+    }
 
 
-def _section(title: str, items: list) -> tuple[list[str], str]:
+def _where(it) -> str:
+    j, v = it["job"], it.get("verify")
+    ch = (v or {}).get("apply_channel") or j.apply_type
+    return "회사 사이트" if ch == "company_site" else SITE_NAMES.get(j.site, j.site)
+
+
+def _section_text(title: str, items: list) -> list[str]:
     if not items:
-        return [], ""
-    t = [f"■ {title} ({len(items)})", ""] + [l for it in items for l in _card_text(it)]
-    h = (f"<h2 style='font-size:17px;margin:26px 0 10px'>{html.escape(title)} "
-         f"<span style='color:#868e96;font-weight:400'>{len(items)}</span></h2>" + "".join(_card_html(i) for i in items))
-    return t, h
+        return []
+    return [f"■ {title} ({len(items)})", ""] + [l for it in items for l in _card_text(it)]
 
 
 def render(hits: list[dict], failures: list[str], stats: dict, *,
            reminders: list[dict] = (), dropped: list[dict] = ()) -> tuple[str, str, str]:
-    today = date.today()
-    by_score = lambda x: -x["score"]["score"]  # noqa: E731
-    urgent = sorted([h for h in hits if is_urgent(h["job"])] + list(reminders),
-                    key=lambda x: (days_left(x["job"].due), by_score(x)))
-    picks = sorted([h for h in hits if not is_urgent(h["job"]) and h["job"].due], key=by_score)
-    rolling = sorted([h for h in hits if not h["job"].due], key=by_score)
+    from .digest_html import render_html
 
-    head = f"{today.month}/{today.day}({WEEKDAYS[today.weekday()]})"
-    subject = f"[job-fit] {head} 추천 {len(hits)}건"
+    today = date.today()
+    hits = [{**h, "due": effective_due(h["job"], h.get("verify"))} for h in hits]
+    reminders = [{**h, "due": effective_due(h["job"], h.get("verify"))} for h in reminders]
+    by_score = lambda x: -x["score"]["score"]  # noqa: E731
+    urgent = sorted([h for h in hits if is_urgent(h["due"])] + reminders,
+                    key=lambda x: (days_left(x["due"]), by_score(x)))
+    picks = sorted([h for h in hits if not is_urgent(h["due"]) and h["due"]],
+                   key=lambda x: (by_score(x), days_left(x["due"])))
+    rolling = sorted([h for h in hits if not h["due"]], key=by_score)
+    sections = [("⏰ 마감 임박 (D-3 이내)", "red", urgent), ("⭐ 오늘의 추천", "blue", picks),
+                ("♾ 상시·채용시 마감 — 빠른 지원 권장", "gray", rolling)]
+
+    head = f"{today.year}. {today.month}. {today.day}. ({WEEKDAYS[today.weekday()]})"
+    subject = f"[job-fit] {today.month}/{today.day}({WEEKDAYS[today.weekday()]}) 추천 {len(hits)}건"
     if urgent:
-        subject += f" · 마감 임박 {len(urgent)}건 (가장 빠른 {dday(urgent[0]['job'].due)})"
+        subject += f" · 마감 임박 {len(urgent)}건 (가장 빠른 {dday(urgent[0]['due'])})"
     if failures:
         subject += f" · ⚠ 실패 {len(failures)}"
 
-    glance = (f"오늘 새 추천 {len(hits)}건 · 마감 임박 {len(urgent)}건 · 상시채용 {len(rolling)}건"
-              f" · 임계값 {stats.get('threshold')}점")
-    text = [f"job-fit 아침 브리핑 — {head}", glance, ""]
-    font = "-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif"
-    body = [f'<div style="font-family:{font};'
-            f'max-width:680px;margin:auto;color:#212529">'
-            
-            f"<h1 style='font-size:20px;margin:0'>job-fit 아침 브리핑 <span style='color:#868e96;font-weight:400'>"
-            f"{html.escape(head)}</span></h1><p style='color:#495057;margin:6px 0 0'>{html.escape(glance)}</p>"]
-    for title, items in (("⏰ 마감 임박 (D-3 이내)", urgent), ("⭐ 오늘의 추천", picks),
-                         ("♾ 상시·채용시 마감 — 빠른 지원 권장", rolling)):
-        t, h = _section(title, items)
-        text += t
-        body.append(h)
-    if not (hits or reminders):
-        text.append("오늘은 임계값 이상 신규 공고가 없습니다.")
-        body.append("<p style='margin-top:24px'>오늘은 임계값 이상 신규 공고가 없습니다.</p>")
-
-    tail_t, tail_h = [], []
-    for d in dropped:
-        msg = f"제외: {d['job'].company} — {d['job'].position} ({d['reason']})"
-        tail_t.append(msg)
-        tail_h.append(f"<li>{html.escape(msg)}</li>")
-    for f in failures:
-        tail_t.append(f"⚠ 실패: {f}")
-        tail_h.append(f"<li style='color:#c92a2a'>⚠ 실패: {html.escape(f)}</li>")
+    footer_items = [(f"제외: {d['job'].company} — {d['job'].position} ({d['reason']})", False) for d in dropped]
+    footer_items += [(f"실패: {f}", True) for f in failures]
     foot = (f"수집 {stats.get('fetched', 0)} · 조건 필터 제외 {stats.get('filtered', 0)} · "
-            f"Claude 평가 {stats.get('scored', 0)} · 회사 사이트 확인 {stats.get('verified', 0)}")
-    text += ["", *tail_t, foot]
-    body.append(f"<ul style='font-size:12px;color:#868e96;margin-top:28px'>{''.join(tail_h)}</ul>"
-                f"<p style='font-size:12px;color:#868e96'>{html.escape(foot)}<br>"
-                "개인 열람용 요약입니다. 수집 데이터를 재배포하지 마세요.</p></div>")
-    return subject, "\n".join(text) + "\n", "".join(body)
+            f"Claude 평가 {stats.get('scored', 0)} · 회사 사이트 확인 {stats.get('verified', 0)} · "
+            f"임계값 {stats.get('threshold')}점")
+    empty = None if (hits or reminders) else "오늘은 임계값 이상 신규 공고가 없습니다."
+
+    ordered = urgent + picks + rolling
+    html_body = render_html(
+        head=head,
+        tiles=[(len(hits), "새 추천", "blue"), (len(urgent), "마감 임박", "red"), (len(rolling), "상시채용", "gray")],
+        overview=[{"dday": dday(it["due"]), "days": days_left(it["due"]), "score": it["score"]["score"],
+                   "company": it["job"].company, "position": it["job"].position,
+                   "reminder": bool(it.get("reminder")), "where": _where(it)} for it in ordered],
+        sections=[(t, c, [_card_data(it) for it in items]) for t, c, items in sections],
+        empty_msg=empty, footer_items=footer_items, foot=foot)
+
+    text = [f"job-fit 아침 브리핑 — {head}",
+            f"새 추천 {len(hits)} · 마감 임박 {len(urgent)} · 상시채용 {len(rolling)}", ""]
+    for t, _, items in sections:
+        text += _section_text(t, items)
+    if empty:
+        text.append(empty)
+    text += ["", *[t for t, _ in footer_items], foot]
+    return subject, "\n".join(text) + "\n", html_body
 
 
 def send(settings, subject: str, text: str, html_body: str):

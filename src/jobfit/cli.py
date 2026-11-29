@@ -18,6 +18,8 @@ def main(argv=None):
     r.add_argument("--force", action="store_true", help="하루 실행 한도 무시")
     sub.add_parser("test-mail", help="SMTP 설정 확인용 테스트 메일")
     sub.add_parser("doctor", help="설정 점검")
+    pm = sub.add_parser("preview-mail", help="가상 데이터로 브리핑 메일 디자인 미리보기")
+    pm.add_argument("--send", action="store_true", help="NOTIFY_EMAIL 로 실제 발송")
     sc = sub.add_parser("schedule", help="매일 자동 실행 등록/해제")
     sc.add_argument("action", choices=["install", "uninstall", "status"])
     sc.add_argument("--time", default="08:00", help="HH:MM (기본 08:00)")
@@ -38,6 +40,18 @@ def main(argv=None):
         from .notify.email import send
         send(settings, "[job-fit] 테스트 메일", "SMTP 설정이 정상입니다.", "<p>SMTP 설정이 정상입니다.</p>")
         print(f"발송 완료 → {settings.notify_email}")
+    elif a.cmd == "preview-mail":
+        from .notify.email import render, send
+        from .notify.sample import sample_digest
+        hits, failures, stats, reminders, dropped = sample_digest()
+        subject, text, html_body = render(hits, failures, stats, reminders=reminders, dropped=dropped)
+        out = config.DATA_DIR / "sample_digest.html"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(html_body, "utf-8")
+        print(f"{subject}\nHTML: {out}")
+        if a.send:
+            send(settings, "(샘플) " + subject, text, html_body)
+            print(f"발송 완료 → {settings.notify_email}")
     elif a.cmd == "schedule":
         from . import schedule
         if a.action == "install":

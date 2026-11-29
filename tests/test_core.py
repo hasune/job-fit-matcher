@@ -92,14 +92,14 @@ def test_dday_and_digest_sections():
     ext = Job("wanted", "9", "C사", "아키텍트", "https://www.wanted.co.kr/wd/9",
               due=(t + timedelta(days=10)).isoformat(), apply_type="company_site", apply_url="https://c.career/1")
     v = {"apply_channel": "company_site", "company_posting_url": "https://c.career/1", "found_on_company_site": True,
-         "status": "open", "deadline": "2026-12-01", "mismatches": ["마감일: 플랫폼 12/9, 회사 12/1"], "note": "회원가입 필요"}
+         "status": "open", "deadline": (t + timedelta(days=8)).isoformat(), "mismatches": ["마감일: 플랫폼 D-10, 회사 D-8"], "note": "회원가입 필요"}
     rem = Job("saramin", "8", "D사", "MLOps", "u8", due=(t + timedelta(days=1)).isoformat())
     subj, text, html = render([{"job": ext, "score": sc, "verify": v}], [], {"threshold": 75},
                               reminders=[{"job": rem, "score": sc, "reminder": True}])
     assert "D-1" in subj
     assert text.index("마감 임박") < text.index("오늘의 추천")
-    assert "회사 채용 사이트에서 지원 → https://c.career/1" in text
-    assert "⚠ 플랫폼과 다름" in text and "리마인더" in text and "플랫폼 원문" in text
+    assert "회사 사이트에서 지원 → https://c.career/1" in text
+    assert "⚠ 회사 채용 사이트 내용과 다름" in text and "리마인더" in text and "플랫폼 원문" in text
 
 
 def test_launchd_plist(tmp_path):
@@ -117,3 +117,11 @@ def test_websearch_classify():
     assert classify("https://www.wanted.co.kr/search?query=a") == "skip"
     assert classify("https://career.hyundai-autoever.com/ko/o/12345") == "company"
     assert company_job_id("https://a.greetinghr.com/o/1?x=1") == company_job_id("https://a.greetinghr.com/o/1")
+
+
+def test_effective_due_uses_earlier_company_deadline():
+    from jobfit.notify.email import effective_due
+    j = Job("wanted", "1", "A", "B", "u", due="2026-12-11")
+    assert effective_due(j, {"deadline": "2026-12-04"}) == "2026-12-04"
+    assert effective_due(j, {"deadline": "상시"}) == "2026-12-11"
+    assert effective_due(Job("wanted", "2", "A", "B", "u"), {"deadline": "2026-12-01"}) == "2026-12-01"
