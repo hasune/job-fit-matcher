@@ -1,0 +1,30 @@
+name: 버그 제보
+description: 동작이 이상하거나 오류가 났어요
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ 이력서 내용, `.env` 값(비밀번호·웹훅·토큰), 개인 연락처는 절대 붙여 넣지 마세요.
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요?
+      description: 기대한 동작과 실제 동작
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 재현 방법
+      placeholder: "1. uv run jobfit run --dry-run\n2. ..."
+  - type: textarea
+    id: log
+    attributes:
+      label: 오류 메시지 / 로그 (민감 정보 제거)
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: 환경
+      placeholder: "macOS 15 / Python 3.12 / claude 2.x / 켜 둔 sites·채널"

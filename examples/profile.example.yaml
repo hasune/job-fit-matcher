@@ -1,0 +1,17 @@
+# 가상 인물의 예시 프로필입니다. `uv run jobfit profile` 이 이력서에서 이런 형태로 추출합니다.
+summary: 8년 차 백엔드 엔지니어. 커머스 주문·정산 시스템을 Java/Spring으로 설계·운영했고, 최근 2년은 5명 규모 플랫폼팀 리드.
+years_of_experience: 8
+current_level: 시니어 엔지니어 / 파트 리드
+core_skills:
+  - 대용량 배치·정산 시스템 설계
+  - MSA → 모듈러 모놀리스 전환
+  - Kubernetes 기반 배포 표준화
+  - 소규모 팀 리딩, 코드 리뷰 문화
+tech_stack: [Java 21, Spring Boot, Spring Batch, Kafka, PostgreSQL, Redis, Kubernetes, Argo CD, AWS]
+domains: [이커머스, 결제·정산]
+leadership: 5명 플랫폼팀 파트 리드 2년, 채용 면접관 참여
+achievements:
+  - 월 3천만 건 정산 배치 처리 시간 4시간 → 40분
+  - 서비스 22개를 배포 단위 6개로 통합
+desired_direction: 플랫폼 엔지니어링 리드 또는 백엔드 테크리드
+search_keywords: [백엔드 테크리드, 플랫폼 엔지니어, Java Spring 리드, 정산 시스템, Kubernetes]

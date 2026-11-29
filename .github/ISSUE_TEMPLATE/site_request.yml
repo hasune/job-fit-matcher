@@ -1,0 +1,15 @@
+name: 채용 사이트 / 알림 채널 추가 요청
+description: 새 채용 소스나 알림 채널을 지원해 주세요
+labels: [adapter]
+body:
+  - type: input
+    id: site
+    attributes:
+      label: 사이트 / 채널 이름과 URL
+    validations:
+      required: true
+  - type: textarea
+    id: policy
+    attributes:
+      label: 공식 API·robots.txt·이용약관 확인 내용
+      description: 이 프로젝트는 공식 API 또는 robots.txt·약관이 허용하는 방식만 지원합니다. 차단 우회(UA 위장, 캡차 우회 등)는 받지 않습니다.

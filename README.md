@@ -1,57 +1,125 @@
-# job-fit-matcher
+<div align="center">
 
-이력서·경력기술서·자기소개서와 희망 조건(기업 규모, 연봉, 연차 등)을 기준으로 채용 공고의 **커리어 적합도**를 Claude가 평가합니다. 플랫폼 공고를 **회사 채용 사이트에서 직접 교차 확인**한 뒤 **매일 아침 브리핑 메일**(D-day, 지원 경로 포함)로 보내 주는 개인용 Claude Code 스킬입니다. 서비스가 아니라 각자 자기 PC에서 돌리는 도구입니다.
+# 🎯 job-fit-matcher
 
-> 계기: 마음에 둔 공고를 "내일 써야지" 하다가 다음 날 내려가 버린 경험. 그래서 새 공고를 빨리 받아 보고, 본 공고의 원문은 로컬에 남겨 둡니다.
+**내 이력서를 읽고, 나한테 맞는 채용 공고만 골라, 매일 아침 원하는 채널로 보내 주는 Claude Code 스킬**
 
-## v0.1 상태
-| 항목 | 상태 |
+*A Claude Code skill that reads your résumé, scores Korean job postings for career fit, double-checks them on the company's own careers page, and sends you a daily briefing — by email, Slack, Discord, or Telegram.*
+
+[![CI](https://github.com/hasune/job-fit-matcher/actions/workflows/ci.yml/badge.svg)](https://github.com/hasune/job-fit-matcher/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Claude Code](https://img.shields.io/badge/Claude%20Code-skill-d97757)
+
+<img src="docs/images/briefing-scroll.gif" width="560" alt="아침 채용 브리핑 메일 (가상 데이터)">
+
+</div>
+
+> "내일 써야지" 했던 공고가 다음 날 사라져 있던 적, 있으신가요?
+> 이 스킬은 그 아쉬움에서 시작했습니다. 새 공고는 빨리, 마감은 D-day로, 플랫폼과 회사 채용 사이트가 다르면 경고까지.
+
+## ✨ 무엇을 해 주나요
+
+| | |
 |---|---|
-| 사람인 | ✅ 공식 오픈 API (키 필요) |
-| 웹 검색 탐색 | ✅ 키 불필요. Claude 웹 검색 → 원티드 공고·회사 공식 채용 페이지 |
-| 원티드 | ✅ 웹 검색으로 찾은 공고 + 직접 넣은 링크 (사이트 자체 검색은 사용 안 함) |
-| 잡코리아 | ⏳ v0.2 |
-| 알림 | ✅ 메일 (SMTP) / 슬랙·디스코드 v0.3 |
-| 아침 브리핑 | ✅ 마감 임박(D-3)·오늘의 추천·상시채용, 모든 공고 D-day |
-| 회사 사이트 교차 확인 | ✅ 진행 여부·마감일·불일치·지원 경로 |
-| 실행 | 수동 `jobfit run` / 매일 자동 `jobfit schedule install` (macOS launchd, Linux cron, Windows schtasks) |
-| 로그인 모드 | ⏳ v0.3 |
+| 🧠 **커리어 관점 평가** | 키워드 매칭이 아니라 Claude가 기술 스택·도메인·레벨·커리어 확장성·희망 조건으로 0~100점을 매기고, **핏 이유 3줄 + 우려 1줄**을 씁니다. |
+| 🔎 **회사 사이트 교차 확인** | 플랫폼 공고를 회사 공식 채용 페이지(자체 사이트, 그리팅·나인하이어 등)에서 다시 찾아 **진행 여부·마감일·요건 차이**를 확인합니다. 회사 쪽에서 이미 마감됐으면 빼 줍니다. |
+| ⏰ **D-day 중심 브리핑** | 마감 임박(D-3) → 오늘의 추천 → 상시채용. 플랫폼과 회사 사이트 마감일이 다르면 **더 빠른 날짜** 기준. 이전에 받은 공고도 마감이 다가오면 다시 알려 줍니다. |
+| 📮 **원하는 채널, 원하는 시간** | 메일·슬랙·디스코드·텔레그램 중 골라서(복수 가능), 하루 한 번이든 여러 번이든. 첫 알림은 전체 브리핑, 이후엔 새 공고가 있을 때만. |
+| 🙋 **나에게 맞춘 조건** | 기업 규모, 최소 연봉, 지역, 연차, 근무 형태, 제외 기업·키워드를 스킬이 대화로 물어보고 저장합니다. |
+| 🔒 **내 PC에서만** | 이력서·계정·토큰은 로컬에만. 서버도 회원가입도 없습니다. |
 
-## 요구 사항
-- [Claude Code](https://claude.com/claude-code) (로그인된 `claude` CLI — 평가에 `claude -p` 사용, 별도 API 키 불필요)
-- [uv](https://docs.astral.sh/uv/), Python 3.10+
+<table><tr>
+<td><img src="docs/images/briefing.png" width="420" alt="데스크톱 메일"></td>
+<td><img src="docs/images/mobile.png" width="240" alt="모바일 메일"></td>
+</tr></table>
 
-## 빠른 시작
+<sub>스크린샷의 회사·공고는 모두 가상 데이터입니다.</sub>
+
+## 🚀 5분 설치
+
+**필요한 것**: [Claude Code](https://claude.com/claude-code)(로그인된 `claude` CLI), [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.10+
+
 ```bash
-git clone <this repo> && cd job-fit-matcher
+git clone https://github.com/hasune/job-fit-matcher && cd job-fit-matcher
 uv sync
-cp .env.example .env                     # 메일·사람인 키 입력
-cp preferences.example.yaml preferences.yaml
-mkdir -p inputs && cp ~/Documents/이력서.pdf inputs/   # 개인 문서 (커밋되지 않음)
-
-uv run jobfit doctor          # 설정 점검
-uv run jobfit profile         # inputs/ → profile.yaml (확인 후 수정)
-uv run jobfit test-mail       # SMTP 확인
-uv run jobfit run --dry-run   # 메일 대신 콘솔 미리보기
-uv run jobfit run             # 실제 발송
-uv run jobfit schedule install --time 08:00   # 매일 아침 8시 자동 실행
+claude
 ```
-또는 Claude Code에서 이 리포를 열고 "나한테 맞는 채용 공고 찾아줘"라고 하면 스킬(`.claude/skills/job-fit-matcher`)이 문서 경로·희망 조건을 물어 가며 위 과정을 진행합니다. 다른 폴더에서도 쓰려면 이 디렉터리를 `~/.claude/skills/` 에 복사하세요.
+Claude Code 안에서 이렇게 말하면 끝입니다.
+```
+나한테 맞는 채용 공고 찾아줘
+```
+스킬이 순서대로 안내합니다: 이력서 경로 → 프로필 확인 → 희망 조건(기업 규모·연봉·지역·채널·알림 시각) → 미리보기 → 발송 → **"매일 자동으로 받아 볼까요?"**
 
-## 동작
-1. **프로필 추출** — 문서(PDF/DOCX/MD)에서 연차·역량·스택·도메인·리드 경험·희망 방향·검색 키워드 추출 → `profile.yaml` (사용자 확인)
-2. **수집** — 켜 둔 사이트만. 요청 간 랜덤 지연, 실행당 공고 수·하루 실행 횟수 제한
-3. **하드 필터** — 마감·제외 키워드/기업·연차·근무형태·명시 연봉 미달 제외 (Claude 호출 절약)
-4. **평가** — 공고마다 `claude -p --json-schema … --tools ""` 로 0~100점 (기술 스택 30, 도메인 20, 레벨 20, 확장성 15, 희망 조건 15) + 핏 이유 3줄·우려 1줄
-5. **회사 사이트 교차 확인** — 임계값 이상 공고만. Claude가 회사 공식 채용 페이지(자체 사이트, 그리팅·나인하이어 등)에서 같은 공고를 찾아 진행 여부·마감일·직무/요건 차이를 확인하고, 지원을 어디서 하는지 정리. 회사 기준 마감이면 제외. 검색·페이지 읽기 도구(WebSearch/WebFetch)만 켜고 로그인·지원·폼 제출은 하지 않음. 공고당 약 1분 소요
-6. **아침 브리핑** — 신규가 없어도 매일 발송. ⏰ 마감 임박(D-3, 이전에 보낸 공고 리마인더 포함) → ⭐ 오늘의 추천 → ♾ 상시채용(예고 없이 내려갈 수 있음). 공고마다 D-day, 점수, 핏 이유 3줄, 우려 1줄, 지원 경로 링크, 교차 확인 결과. 실패한 사이트 표시
-7. **기록** — `data/jobfit.db`(SQLite)에 공고 원문 스냅샷·점수·발송 여부. 이미 보낸 공고는 다시 보내지 않고, 이미 평가한 공고는 재평가하지 않음
+<details>
+<summary>스킬 없이 CLI로 직접 하기</summary>
 
-## 개인정보·보안
-- `.env`(SMTP 비밀번호·API 키), `inputs/`(이력서 등), `profile.yaml`, `preferences.yaml`, `data/` 는 `.gitignore` 에 포함되어 커밋되지 않습니다.
-- 비밀 값은 로그·알림에 출력하지 않습니다.
+```bash
+cp .env.example .env                          # 알림 채널 정보 (커밋되지 않음)
+cp preferences.example.yaml preferences.yaml  # 사이트·조건·채널·시각
+uv run jobfit profile ~/path/to/resume/       # PDF/DOCX/MD → profile.yaml (확인 후 수정)
+uv run jobfit doctor                          # 설정 점검
+uv run jobfit preview-mail --send             # 가상 데이터로 채널 확인
+uv run jobfit run --dry-run                   # 실제 수집·평가, 발송 없이 미리보기
+uv run jobfit run                             # 발송
+uv run jobfit schedule install                # notify.times 에 맞춰 매일 자동 실행
+```
+</details>
+
+## ⚙️ 어떻게 동작하나요
+
+```
+ 이력서·경력기술서·자기소개서 ──► 프로필 (사용자 확인)
+ 희망 조건 인터뷰 ────────────► preferences.yaml
+                │
+                ▼
+ 공고 탐색 ── 웹 검색(키 불필요) · 사람인 공식 API · 원티드 링크
+                │
+                ▼
+ 조건 필터(마감·연봉·근무형태·제외 목록) ──► Claude 적합도 평가
+                │
+                ▼  임계값(기본 75점) 이상만
+ 회사 공식 채용 사이트 교차 확인 (진행 여부·마감일·차이·지원 경로)
+                │
+                ▼
+ 브리핑 ──► 메일 / 슬랙 / 디스코드 / 텔레그램   +  로컬 SQLite 기록
+```
+
+- 평가·확인은 사용자의 Claude Code 로그인으로 `claude -p`를 호출합니다(별도 API 키 불필요).
+- 평가 호출은 **도구를 모두 끈 상태**, 회사 사이트 확인은 **웹 검색·페이지 읽기만 허용**합니다. 공고 본문에 숨은 지시문이 명령 실행으로 이어지지 않으며, 로그인·지원·폼 제출은 하지 않습니다.
+- 이미 평가한 공고는 다시 평가하지 않고, 이미 보낸 공고는 다시 보내지 않습니다. 공고 원문은 로컬에 남아 공고가 내려가도 볼 수 있습니다.
+
+## 📡 공고 소스
+
+| 소스 | 필요한 것 | 방식 |
+|---|---|---|
+| 🔎 웹 검색 (`websearch`) | 없음 | 검색엔진 결과로 원티드 공고·회사 공식 채용 페이지를 찾음 |
+| 사람인 (`saramin`) | [오픈 API 키](https://oapi.saramin.co.kr) | 공식 채용공고 검색 API |
+| 원티드 (`wanted`) | 없음 | 내가 넣은 공고 링크(`inputs/wanted_urls.txt`)의 상세만 조회 |
+| 잡코리아 | — | 정책 확인 후 지원 예정 |
+
+## 📮 알림 채널
+
+`preferences.yaml`:
+```yaml
+notify:
+  channels: [email, telegram]       # email, slack, discord, telegram
+  times: ["08:00", "18:00"]         # 하루 여러 번 가능
+```
+
+| 채널 | `.env` 설정 |
+|---|---|
+| 메일 | `NOTIFY_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (Gmail은 앱 비밀번호) |
+| 슬랙 | `SLACK_WEBHOOK_URL` (Incoming Webhooks) |
+| 디스코드 | `DISCORD_WEBHOOK_URL` (채널 설정 → 연동 → 웹후크) |
+| 텔레그램 | `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_CHAT_ID` |
+
+자동 실행: macOS는 launchd(잠자기 중이면 깨어난 직후 실행), Linux는 cron, Windows는 작업 스케줄러 명령을 안내합니다.
+
+## 🔒 개인정보·보안
+- `.env`, `inputs/`, `profile.yaml`, `preferences.yaml`, `data/` 는 `.gitignore`에 포함되어 커밋되지 않습니다.
+- 비밀 값(비밀번호·웹훅·토큰·API 키)은 로그와 알림에 출력하지 않습니다.
 - 이력서·공고 내용은 평가를 위해 사용자의 Claude 계정으로 전송됩니다.
-- 평가 호출은 도구를 끈 상태(`--tools ""`)로 실행되어, 공고 본문에 숨은 지시문이 있어도 명령 실행으로 이어지지 않습니다.
 
 ## 사이트 이용 정책 (2026-11 확인) — 반드시 읽어 주세요
 **각 사이트 이용약관·robots.txt 준수 책임은 사용자에게 있습니다.** 이 도구는 개인 열람 목적의 소량 수집만을 위해 만들어졌고, 수집 데이터를 재배포·공유·상업적으로 이용하는 기능은 없으며 그렇게 써서도 안 됩니다. 정책은 바뀔 수 있으니 사용 전 직접 다시 확인하세요.
@@ -78,15 +146,20 @@ uv run jobfit schedule install --time 08:00   # 매일 아침 8시 자동 실행
 ### 잡코리아 (jobkorea.co.kr)
 - v0.2에서 지원 예정. 이용 방식은 약관·robots.txt 확인 후 결정합니다.
 
-## 설정
-- `.env` — `.env.example` 참고 (SMTP, `SARAMIN_API_KEY`, `FIT_THRESHOLD`, `JOBFIT_MODEL`, 수집 제한)
-- `preferences.yaml` — `preferences.example.yaml` 참고 (사이트 선택, 키워드, 지역, 연차, 최소 연봉, 기업 규모, 제외 목록)
+## 🗺 로드맵
+- [x] 프로필 추출·희망 조건 인터뷰, Claude 적합도 평가
+- [x] 웹 검색 탐색, 사람인 공식 API, 원티드 링크
+- [x] 회사 채용 사이트 교차 확인, D-day 브리핑
+- [x] 메일·슬랙·디스코드·텔레그램, 하루 여러 번 자동 실행
+- [ ] 잡코리아 (정책 확인 후)
+- [ ] 사이트 간 중복 공고 병합 (회사명 + 포지션 + 마감일)
+- [ ] 로그인 모드: 추천 공고·지원 이력 반영
+- [ ] 지원 결과 피드백으로 평가 개선
 
-## 개발
-```bash
-uv run pytest
-```
-설계: [docs/DESIGN.md](docs/DESIGN.md) · 스펙: [SPEC.md](SPEC.md)
+## 🤝 기여
+버그 제보·아이디어·새 소스/채널 PR 모두 환영합니다. [CONTRIBUTING.md](CONTRIBUTING.md)를 먼저 읽어 주세요. 특히 **차단 우회 없는 수집 원칙**을 지켜 주세요.
 
-## 라이선스
-MIT
+이 프로젝트가 구직에 도움이 됐다면 ⭐ 하나 눌러 주세요. 다른 구직자에게도 닿는 데 큰 힘이 됩니다.
+
+## 📄 라이선스
+[MIT](LICENSE) · 설계 문서: [docs/DESIGN.md](docs/DESIGN.md) · 스펙: [SPEC.md](SPEC.md)
