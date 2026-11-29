@@ -66,3 +66,10 @@ preferences.example.yaml, .env.example
 - **아침 브리핑**: 실행마다 신규가 없어도 다이제스트 발송. 섹션 = 마감 임박(D-3, 과거 발송분 리마인더) / 오늘의 추천 / 상시채용. 모든 공고에 D-day.
 - **회사 채용 사이트 교차 확인**(`verify.py`): 임계값 이상 공고만, `claude -p --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --permission-mode dontAsk` 로 빈 임시 디렉터리에서 실행. 결과(지원 경로, 회사 공고 URL, 진행 여부, 마감일, 불일치)를 SQLite에 20시간 캐시. 회사 기준 마감이면 브리핑에서 제외.
 - **스케줄**(`schedule.py`): v0.2 항목을 앞당김. macOS launchd(로그인 셸로 PATH·Claude 인증 유지), Linux cron/Windows schtasks 는 명령 출력.
+
+## 글로벌 확장 (2026-11-29)
+- **하나의 스킬 + 국가 팩**: 프로필·평가·교차 확인·브리핑·채널·스케줄은 공통, `countries.py` 에 국가별 검색 출처·단서 플랫폼·ATS 힌트. 국가: kr, us, ca, au, jp.
+- **언어**: `notify/i18n.py` 에 ko/en/ja 문구. Claude 출력(핏 이유·우려·요약·확인 메모)도 `language` 로 지시. 평가 캐시는 언어를 구분하지 않음(언어를 바꾸면 이미 평가된 공고는 이전 언어 문구).
+- **ATS 공식 API**(`adapters/ats.py`): Greenhouse·Lever·Ashby 공개 공고 API(인증 불필요, 문서화). 검색 결과의 ATS URL, 관심 기업 `ats:` 지정 시 Claude 호출 없이 원문. 보드 전체 중 **직무명** 키워드 일치 + 지역으로 1차 선별.
+- **플랫폼 = 단서**: 약관이 불명확한 플랫폼(LinkedIn·Indeed·SEEK·doda 등)은 페이지를 열지 않고 검색 스니펫 → 회사 공식 페이지에서 같은 공고를 찾음. 못 찾으면 스니펫 기반 평가 + "원문 미확인" 표시.
+- 해외 공고는 비자 스폰서십(`visa_sponsorship`)·현지 조건(`countries.<code>`)을 평가에 반영.

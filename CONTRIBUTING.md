@@ -1,38 +1,49 @@
-# 기여 가이드
+# Contributing
 
-관심 가져 주셔서 고마워요! 버그 제보, 문서 개선, 새 채용 소스·알림 채널 모두 환영합니다.
+Thanks for your interest! Bug reports, docs, new country packs, sources, and notification channels are all welcome. (한국어·日本語 이슈/PR도 환영합니다.)
 
-## 개발 환경
+## Dev setup
 ```bash
 git clone https://github.com/hasune/job-fit-matcher && cd job-fit-matcher
 uv sync
 uv run pytest
-uv run jobfit preview-mail        # 가상 데이터로 브리핑 디자인 확인 → data/sample_digest.html
+uv run jobfit preview-mail --country us --lang en   # sample briefing → data/sample_digest_us_en.html
 ```
-실제 수집·평가를 돌려 보려면 README의 빠른 시작을 따르세요. `--dry-run` 이면 알림을 보내지 않습니다.
+For real runs, follow the README quick start. `--dry-run` never sends notifications.
 
-## 구조
+## Layout
 ```
 src/jobfit/
-  adapters/      채용 소스 (saramin: 공식 API, wanted: 상세 GET, websearch: 검색엔진 기반 탐색)
-  filters.py     평가 전 하드 필터
-  scoring.py     claude -p 적합도 평가 (도구 비활성화)
-  verify.py      회사 채용 사이트 교차 확인 (WebSearch/WebFetch 만 허용)
-  notify/        digest.py(공통 데이터) → email·slack·discord·telegram 렌더러
-  pipeline.py    수집 → 필터 → 평가 → 확인 → 알림 → 기록
+  countries.py   country packs: search sources, lead-only platforms, ATS hints
+  adapters/      sources — websearch (all countries), watch (company careers pages),
+                 ats (Greenhouse/Lever/Ashby public APIs), saramin (KR API), wanted (KR)
+  filters.py     hard filters before scoring
+  scoring.py     claude -p fit scoring (all tools disabled)
+  verify.py      careers-page cross-check (WebSearch/WebFetch only)
+  notify/        digest.py (channel-neutral data) + i18n.py → email / slack / discord / telegram
+  pipeline.py    discover → filter → score → verify → notify → record
   schedule.py    launchd / cron / schtasks
-.claude/skills/job-fit-matcher/SKILL.md   대화형 진입점
+.claude/skills/job-fit-matcher/SKILL.md   conversational entry point
 ```
 
-## 새 채용 소스(어댑터) 추가 원칙
-이 프로젝트가 계속 공개될 수 있으려면 아래를 꼭 지켜 주세요.
-1. **공식 API 우선.** 없으면 robots.txt 가 허용하는 경로만, 신원을 밝힌 User-Agent로, 소량·랜덤 지연.
-2. **차단 우회 금지.** UA 위장, 헤드리스 탐지 회피, IP 변경, 캡차 우회, 로그인 우회는 받지 않습니다.
-3. PR 설명에 확인한 robots.txt·이용약관 조항과 확인 날짜를 적어 주세요. README의 "사이트 이용 정책"에도 반영합니다.
-4. 어댑터는 `fetch(limit, skip) -> list[Job]` 를 구현하고, 실패는 `AdapterError` 로 올립니다(다른 사이트 결과는 계속 발송됨).
+## Collection rules (must-follow)
+This project can stay public only if every source respects the sites it touches.
+1. **Official APIs first.** Otherwise only paths allowed by robots.txt, with an honest User-Agent, low volume, random delays.
+2. **Never bypass blocking.** No UA spoofing, headless-detection evasion, IP rotation, CAPTCHA solving, or login bypass.
+3. Job boards whose terms are unclear are **leads only**: use search-result snippets, then find the job on the company's own careers page. Add them to `LEAD_DOMAINS` in `countries.py`.
+4. In your PR, cite the robots.txt / terms / API docs you checked and the date. Update the README "Site policies" section.
 
-## 새 알림 채널 추가
-`notify/digest.py` 의 `build_digest()` 결과(dict)를 받아 렌더링·전송하는 함수를 `notify/` 에 추가하고, `notify/__init__.py` 의 `CHANNELS`·`dispatch` 에 연결하세요. 메신저의 길이·개수 제한 테스트를 함께 넣어 주세요.
+## Adding a country
+1. Add an entry to `COUNTRIES` in `countries.py` (search language, typical sources, ATS hints) and the country's job boards to `LEAD_DOMAINS`.
+2. Add names to `COUNTRY_NAMES` / `COUNTRY_FLAGS` in `notify/i18n.py`.
+3. If the country has an official API with free personal access, add an adapter under `adapters/` implementing `fetch(limit, skip) -> list[Job]` (raise `AdapterError` on failure — other sources still deliver).
+4. Add sample data to `notify/sample.py` and a test.
 
-## 테스트 데이터
-실존 기업의 실제 공고 원문이나 개인 이력서를 테스트·스크린샷에 넣지 마세요. `notify/sample.py` 처럼 가상 데이터를 씁니다.
+## Adding a briefing language
+Add a block to `T` in `notify/i18n.py` (copy `en`), plus `LLM_LANG` and `LANG_NAMES`. Run `uv run jobfit preview-mail --lang <code>` and attach a screenshot to the PR.
+
+## Adding a notification channel
+Render the dict from `notify.digest.build_digest()` in a new module under `notify/`, then wire it into `CHANNELS` / `dispatch` in `notify/__init__.py`. Include tests for the messenger's length/count limits.
+
+## Test data
+Never put real job postings in bulk or anyone's résumé into tests or screenshots — use fictional data like `notify/sample.py`.
