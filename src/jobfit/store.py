@@ -114,6 +114,20 @@ class Store:
                         (site, job_id, json.dumps(v, ensure_ascii=False), now()))
         self.db.commit()
 
+    # --- 이전에 평가했지만 아직 보내지 않은 고득점 공고 (검색 결과는 매번 달라지므로 DB 에서 이어받음) ---
+    def pending_hits(self, threshold: int, max_age_days: int = 14):
+        since = (datetime.now() - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+        today = datetime.now().date().isoformat()
+        rows = self.db.execute(
+            """SELECT j.raw_json, s.score, s.breakdown_json, s.reasons_json, s.concern
+               FROM scores s JOIN jobs j ON j.site=s.site AND j.job_id=s.job_id
+               LEFT JOIN sent t ON t.site=s.site AND t.job_id=s.job_id
+               WHERE t.job_id IS NULL AND s.score >= ? AND j.first_seen >= ?
+                 AND (j.due IS NULL OR substr(j.due,1,10) >= ?)""",
+            (threshold, since, today)).fetchall()
+        return [(json.loads(r[0]), {"score": r[1], "breakdown": json.loads(r[2]), "reasons": json.loads(r[3]),
+                                    "concern": r[4]}) for r in rows]
+
     # --- 리마인더: 이전에 보낸 공고 중 마감이 다가온 것 ---
     def sent_due_within(self, days: int):
         today = datetime.now().date()

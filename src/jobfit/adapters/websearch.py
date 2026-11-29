@@ -103,9 +103,15 @@ def platform_name(url: str) -> str:
     return LEAD_DOMAINS.get(d) or FETCHABLE_PLATFORMS.get(d) or host
 
 
+TRACKING_PARAMS = ("utm_", "ref", "source", "gh_src", "fbclid", "gclid", "lever-source")
+
+
 def company_job_id(url: str) -> str:
+    """공고 식별자. 쿼리로 공고를 구분하는 사이트(예: ?job_id=123)가 있어 쿼리도 포함하되 추적용 파라미터는 뺀다."""
     u = urlparse(url)
-    return hashlib.sha1(f"{u.netloc}{u.path}".encode()).hexdigest()[:16]
+    q = "&".join(sorted(kv for kv in u.query.split("&")
+                        if kv and not kv.split("=")[0].lower().startswith(TRACKING_PARAMS)))
+    return hashlib.sha1(f"{u.netloc.lower()}{u.path.rstrip('/')}?{q}".encode()).hexdigest()[:16]
 
 
 def job_from_extract(d: dict, *, fallback_url: str, hint: dict, site: str = "company",

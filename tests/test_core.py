@@ -123,7 +123,7 @@ def test_websearch_classify():
     assert classify("https://career.hyundai-autoever.com/ko/o/12345") == "fetchable"
     assert classify("https://notsaramin.co.kr.evil.com/x") == "fetchable"  # 접미사 위장 도메인은 플랫폼 아님
     assert platform_name("https://kr.indeed.com/viewjob?jk=1") == "인디드"
-    assert company_job_id("https://a.greetinghr.com/o/1?x=1") == company_job_id("https://a.greetinghr.com/o/1")
+    assert company_job_id("https://a.greetinghr.com/o/1?utm_medium=x") == company_job_id("https://a.greetinghr.com/o/1")
 
 
 def test_effective_due_uses_earlier_company_deadline():
@@ -161,3 +161,22 @@ def test_compact_digest_has_no_reminders():
 def test_html_style_attributes_not_broken():
     from jobfit.notify.digest_html import FONT
     assert "'" not in FONT and '"' not in FONT
+
+
+def test_company_job_id_keeps_query_ids():
+    from jobfit.adapters.websearch import company_job_id
+    a = company_job_id("https://toss.im/career/job-detail?job_id=1")
+    b = company_job_id("https://toss.im/career/job-detail?job_id=2")
+    assert a != b
+    assert a == company_job_id("https://toss.im/career/job-detail/?utm_source=x&job_id=1")
+
+
+def test_pending_hits(tmp_path):
+    from jobfit.store import Store
+    st = Store(tmp_path / "t.db")
+    j = Job("wanted", "1", "A", "B", "u")
+    st.upsert_job(j)
+    st.save_score("wanted", "1", {"score": 90, "reasons": ["r"], "concern": "c"})
+    assert len(st.pending_hits(75)) == 1
+    st.mark_sent([("wanted", "1")])
+    assert st.pending_hits(75) == []

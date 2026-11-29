@@ -113,6 +113,15 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             if sc["score"] >= settings.fit_threshold and not store.was_sent(job.site, job.job_id):
                 hits.append({"job": job, "score": sc})
 
+    # --- 이전 실행에서 평가만 하고 아직 안 보낸 고득점 공고 이어받기 ---
+    in_hits = {(h["job"].site, h["job"].job_id) for h in hits}
+    for raw, sc in store.pending_hits(settings.fit_threshold):
+        j = Job(**raw)
+        if (j.site, j.job_id) not in in_hits and not store.is_closed(j.site, j.job_id) \
+                and reject_reason(j, prefs) is None:
+            hits.append({"job": j, "score": sc})
+            log(f"  이어받음 {sc['score']}점 {j.company} / {j.position}")
+
     # --- 지원처 확인: 회사 채용 사이트 교차 검증 (임계값 이상만) ---
     hits.sort(key=lambda h: -h["score"]["score"])
     dropped, kept = [], []
