@@ -42,8 +42,8 @@ def test_briefing_has_no_foreign_script(lang):
     for name, s in blobs.items():
         assert not _leaks(s, lang), f"{lang}/{name}: {_leaks(s, lang)}"
     # 상시 마감은 언어별 라벨로, 원문 필드는 주석만 빠지고 남는다
-    rolling = {"en": "Open", "ja": "随時"}[lang]
-    assert rolling in d["text"] and "Software Architect / Tech Lead" in d["text"] and "Tokyo" in blobs["html"]
+    rolling = {"en": "due open-ended", "ja": "締切 随時"}[lang]
+    assert rolling in d["text"] and "상시" not in d["text"] and "Software Architect / Tech Lead" in d["text"] and "Tokyo" in blobs["html"]
     assert "Location differs" in d["text"] and "Strong platform match" in d["text"]
 
 
@@ -78,7 +78,8 @@ def test_original_fields_keep_native_text():
 def test_lead_note_and_deadline_localized():
     from jobfit.notify.digest import _verify_deadline
     from jobfit.pipeline import _lead_note
-    assert _verify_deadline("상시", "ja") == "随時" and _verify_deadline("rolling", "en") == "Open"
+    assert _verify_deadline("상시", "ja") == "随時" and _verify_deadline("rolling", "en") == "open-ended"
+    assert _verify_deadline("상시", "ko") == "상시" and _verify_deadline("2026-12-24", "en") == "Dec 24 (Thu)"
     assert _verify_deadline("", "ja") == "記載なし"
     n = _lead_note("https://www.saramin.co.kr/zf_user/jobs/view?rec_idx=1", "ja")
     assert not HANGUL.search(n) and "saramin.co.kr" in n

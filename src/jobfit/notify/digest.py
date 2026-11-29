@@ -85,7 +85,7 @@ def _verify_deadline(d: str | None, lang: str) -> str:
     """회사 사이트 기준 마감 표기: 날짜는 언어별 형식, 상시는 언어별 라벨, 그 외는 '미기재'."""
     d = (d or "").strip()
     if is_rolling(d):
-        return t(lang, "rolling")
+        return t(lang, "v_rolling")
     try:
         return fmt_date(lang, date.fromisoformat(d[:10]))
     except ValueError:
