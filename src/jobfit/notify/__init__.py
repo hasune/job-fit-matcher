@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 import os
 
 CHANNELS = ("email", "slack", "discord", "telegram")
@@ -27,7 +29,7 @@ def selected_channels(prefs: dict) -> list[str]:
     chans = ((prefs.get("notify") or {}).get("channels")) or ["email"]
     bad = [c for c in chans if c not in CHANNELS]
     if bad:
-        raise SystemExit(f"알 수 없는 알림 채널: {bad} (가능: {', '.join(CHANNELS)})")
+        raise SystemExit(m("bad_channel", bad=bad, ok=", ".join(CHANNELS)))
     return list(chans)
 
 
@@ -51,7 +53,7 @@ def dispatch(settings, digest: dict, channels: list[str], *, prefix: str = "", l
             sent.append(ch)
         except Exception as e:  # noqa: BLE001 — 채널 하나 실패가 전체를 막지 않게
             errors.append(f"{ch}: {e}")
-    log(f"알림 발송: 성공 {sent or '-'}" + (f" / 실패 {errors}" if errors else ""))
+    log(m("sent_result", ok=sent or "-") + (m("sent_errors", err=errors) if errors else ""))
     if not sent:
         raise RuntimeError("모든 알림 채널 발송 실패: " + "; ".join(errors))
     return errors

@@ -1,6 +1,8 @@
 """jobfit CLI."""
 from __future__ import annotations
 
+from .messages import m, set_ui_lang
+
 import argparse
 import sys
 from pathlib import Path
@@ -28,21 +30,22 @@ def main(argv=None):
     sc.add_argument("--time", action="append", help="HH:MM, 여러 번 지정 가능 (기본: preferences notify.times 또는 08:00)")
     a = ap.parse_args(argv)
     settings = config.load_settings()
+    set_ui_lang(config.load_yaml(config.PREFS_PATH).get("language"))
 
     if a.cmd == "profile":
         from .profile import extract_profile, save_profile
         paths = a.paths or [config.INPUTS_DIR]
         prof = extract_profile(paths, model=settings.model, claude_bin=settings.claude_bin)
         save_profile(prof, config.PROFILE_PATH)
-        print(f"저장: {config.PROFILE_PATH}  (출처: {', '.join(prof['_sources'])})")
+        print(m("profile_saved", path=config.PROFILE_PATH, src=", ".join(prof["_sources"])))
     elif a.cmd == "run":
         from .pipeline import run
         stats = run(dry_run=a.dry_run, force=a.force)
-        print(f"완료: {stats}")
+        print(m("done", stats=stats))
     elif a.cmd == "test-mail":
         from .notify.email import send
         send(settings, "[job-fit] 테스트 메일", "SMTP 설정이 정상입니다.", "<p>SMTP 설정이 정상입니다.</p>")
-        print(f"발송 완료 → {settings.notify_email}")
+        print(m("test_sent", to=settings.notify_email))
     elif a.cmd == "preview-mail":
         from .notify import dispatch, selected_channels
         from .notify.digest import build_digest
@@ -78,18 +81,19 @@ def main(argv=None):
             ("claude CLI", bool(shutil.which(settings.claude_bin))),
             ("profile.yaml", config.PROFILE_PATH.exists()),
             ("preferences.yaml", config.PREFS_PATH.exists()),
-            ("sites 하나 이상", any((prefs.get("sites") or {}).values())),
+            (m("chk_sources"), any((prefs.get("sites") or {}).values()) or bool(prefs.get("watch_companies"))
+             or any(c != "kr" for c in ((prefs.get("countries") or ["kr"]))) ),
             ("sites: " + ", ".join(k for k, v in (prefs.get("sites") or {}).items() if v), True),
         ]
         from .notify import channel_status, selected_channels
         st = channel_status(settings)
         for ch in selected_channels(prefs):
-            checks.append((f"알림 채널 {ch}", st[ch]))
+            checks.append((m("chk_channel", ch=ch), st[ch]))
         from .countries import country_codes
         from .notify.i18n import LANG_NAMES, norm_lang
-        checks.append((f"국가 {', '.join(country_codes(prefs))} · 알림 언어 {LANG_NAMES[norm_lang(prefs.get('language'))]}", True))
+        checks.append((m("chk_country", c=", ".join(country_codes(prefs)), lang=LANG_NAMES[norm_lang(prefs.get("language"))]), True))
         times = ((prefs.get("notify") or {}).get("times")) or ["08:00"]
-        checks.append((f"알림 시각 {', '.join(times)}", True))
+        checks.append((m("chk_times", t=", ".join(times)), True))
         if (prefs.get("sites") or {}).get("saramin"):
             checks.append(("SARAMIN_API_KEY", bool(os.environ.get("SARAMIN_API_KEY"))))
         if (prefs.get("sites") or {}).get("wanted"):

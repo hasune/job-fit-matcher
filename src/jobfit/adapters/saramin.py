@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
@@ -91,7 +93,7 @@ class SaraminAdapter:
     def fetch(self, limit: int, skip=lambda job_id: False) -> list[Job]:
         jobs: dict[str, Job] = {}
         for kw in self.keywords:
-            self.log(f"  사람인 검색: {kw!r}")
+            self.log(m("saramin_search", kw=kw))
             try:
                 data = get_json(f"{ENDPOINT}?{urlencode(self._params(kw))}")
             except HTTPStatusError as e:

@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 import html
 import re
 from urllib.parse import parse_qs, urlparse
@@ -145,12 +147,12 @@ class ATSWatchAdapter:
             try:
                 jobs = list_board(provider, board, company=c.get("name", ""), country=c.get("country", ""))
             except AdapterError as e:
-                self.log(f"  실패 {c.get('name', board)}: {e}")
+                self.log(m("watch_failed", name=c.get("name", board), e=e))
                 continue
             finally:
                 polite_sleep(*self.delay)
             hit = [j for j in jobs if keyword_match(j, c.get("keywords") or self.keywords, c.get("locations"))]
             new = [j for j in hit if not skip(j.site, j.job_id)]
-            self.log(f"  {c.get('name', board)} ({provider}): 전체 {len(jobs)} · 조건 일치 {len(hit)} · 신규 {len(new)}")
+            self.log(m("ats_board", name=c.get("name", board), provider=provider, total=len(jobs), hit=len(hit), new=len(new)))
             out += new
         return out[:limit]

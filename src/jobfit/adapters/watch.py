@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 from ..claude import ClaudeError, ask_json
 from .base import Job
 from ..countries import COUNTRIES
@@ -66,13 +68,13 @@ class WatchAdapter:
         for c in self.companies:
             if len(jobs) >= limit:
                 break
-            self.log(f"  관심 기업 확인: {c['name']}")
+            self.log(m("watch_check", name=c["name"]))
             try:
                 found = self.check(c)
             except ClaudeError as e:
-                self.log(f"  실패 {c['name']}: {e}")
+                self.log(m("watch_failed", name=c["name"], e=e))
                 continue
             new = [j for j in found if not skip(j.job_id)]
-            self.log(f"    진행 중 {len(found)}건 (신규 {len(new)})")
+            self.log(m("watch_found", n=len(found), new=len(new)))
             jobs += new
         return jobs[:limit]

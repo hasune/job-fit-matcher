@@ -11,6 +11,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 import hashlib
 import re
 from urllib.parse import urlparse
@@ -187,7 +189,7 @@ class WebSearchAdapter:
         try:
             d = self._ask(prompt, EXTRACT_SCHEMA, ("WebSearch", "WebFetch"), 10, 420)
         except ClaudeError as e:
-            self.log(f"  단서 확인 실패 {lead['company']}: {e}")
+            self.log(m("lead_failed", company=lead["company"], e=e))
             d = {"is_job_posting": False}
         kind = classify(d.get("url", "")) if d.get("is_job_posting") else ""
         if kind == "ats":
@@ -210,7 +212,7 @@ class WebSearchAdapter:
 
     def fetch(self, limit: int, skip=lambda job_id: False, skip_wanted=lambda job_id: False) -> list[Job]:
         found = self.discover(limit * 2)
-        self.log(f"  검색 후보 {len(found)}건")
+        self.log(m("candidates", n=len(found)))
         wanted_ids, direct, leads, ats_urls = [], [], [], []
         for f in found:
             kind = classify(f["url"])
@@ -228,9 +230,8 @@ class WebSearchAdapter:
             elif kind == "lead" and not skip(jid):
                 leads.append(f)
             elif kind == "skip":
-                self.log(f"  건너뜀(목록/검색 페이지): {f['url']}")
-        self.log(f"  원티드 {len(wanted_ids)} · ATS API {len(ats_urls)} · 공식/허용 페이지 {len(direct)} · "
-                 f"플랫폼 단서 {len(leads)}")
+                self.log(m("skip_list", url=f["url"]))
+        self.log(m("breakdown", w=len(wanted_ids), a=len(ats_urls), d=len(direct), l=len(leads)))
         jobs: list[Job] = []
         if wanted_ids:
             jobs += WantedAdapter(wanted_ids, delay=self.delay, log=self.log).fetch(limit)
@@ -240,14 +241,14 @@ class WebSearchAdapter:
             try:
                 jobs.append(ats.fetch_job(p_, b_, j_, company=f["company"], country=self.country))
             except AdapterError as e:
-                self.log(f"  ATS 조회 실패(마감 가능): {e}")
+                self.log(m("ats_failed", e=e))
         for f in direct:
             if len(jobs) >= limit:
                 break
             try:
                 j = self.extract(f["url"], f)
             except ClaudeError as e:
-                self.log(f"  추출 실패 {f['url']}: {e}")
+                self.log(m("extract_failed", url=f["url"], e=e))
                 continue
             if j:
                 if classify(f["url"]) == "fetchable" and _host_match(urlparse(f["url"]).netloc.lower(), FETCHABLE_PLATFORMS):

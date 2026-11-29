@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 import json
 import re
 from pathlib import Path
@@ -87,7 +89,7 @@ class WantedAdapter:
             except HTTPStatusError as e:
                 if e.status == 403:
                     raise AdapterError("원티드가 요청을 차단함(403). 우회하지 않고 중단합니다.") from e
-                self.log(f"  wd/{job_id}: HTTP {e.status} (내려간 공고일 수 있음)")
+                self.log(m("wanted_http", id=job_id, status=e.status))
                 continue
             finally:
                 polite_sleep(*self.delay)

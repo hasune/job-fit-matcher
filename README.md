@@ -152,7 +152,7 @@ Details per site (Korean): [README.ko.md](README.ko.md#사이트-이용-정책-2
 - [x] Email / Slack / Discord / Telegram, multiple runs per day
 - [x] Korea, US, Canada, Australia, Japan · English, Korean, Japanese
 - [ ] Official aggregator APIs with free keys (e.g. Adzuna)
-- [ ] Localized CLI messages (currently Korean; the skill talks in your language)
+- [x] Localized CLI messages (en / ko / ja)
 - [ ] Learn from your feedback on past matches
 
 ## 🤝 Contributing

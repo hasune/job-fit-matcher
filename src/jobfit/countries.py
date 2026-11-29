@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from .messages import m
+
 COUNTRIES = {
     "kr": {
         "search_lang": "한국어",
@@ -72,7 +74,7 @@ def country_codes(prefs: dict) -> list[str]:
     codes = list(raw.keys()) if isinstance(raw, dict) else list(raw)
     bad = [c for c in codes if c not in COUNTRIES]
     if bad:
-        raise SystemExit(f"지원하지 않는 국가: {bad} (가능: {', '.join(COUNTRIES)})")
+        raise SystemExit(m("bad_country", bad=bad, ok=", ".join(COUNTRIES)))
     return codes
 
 

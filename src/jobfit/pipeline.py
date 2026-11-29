@@ -1,6 +1,8 @@
 """수집 → 필터 → 평가 → 알림 → 기록."""
 from __future__ import annotations
 
+from .messages import m, set_ui_lang
+
 import os
 
 from . import config
@@ -79,19 +81,19 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     settings = config.load_settings()
     prefs = config.load_yaml(config.PREFS_PATH)
     profile = config.load_yaml(config.PROFILE_PATH)
+    set_ui_lang(prefs.get("language"))
     if not profile:
-        raise SystemExit("profile.yaml 이 없습니다. 먼저 `jobfit profile <문서 경로>` 를 실행하세요.")
+        raise SystemExit(m("no_profile"))
     from .countries import country_codes
     if not (any((prefs.get("sites") or {}).values()) or prefs.get("watch_companies")
             or any(c != "kr" for c in country_codes(prefs))):
-        raise SystemExit("preferences.yaml: enable at least one source (sites / watch_companies) — "
-                         "see preferences.example.yaml")
+        raise SystemExit(m("no_source"))
 
     store = Store(config.DATA_DIR / "jobfit.db")
     times = ((prefs.get("notify") or {}).get("times")) or []
     max_runs = max(settings.max_runs_per_day, len(times) + 1)  # 예약 횟수 + 수동 1회 여유
     if not force and not dry_run and store.runs_today() >= max_runs:
-        raise SystemExit(f"오늘 실행 한도({max_runs}회)를 넘었습니다. --force 로 무시할 수 있습니다.")
+        raise SystemExit(m("run_limit", n=max_runs))
     channels = selected_channels(prefs)
     from .notify.i18n import norm_lang
     lang = norm_lang(prefs.get("language"))
@@ -101,12 +103,12 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     adapters, failures = build_adapters(prefs, profile, settings, log)
     if not adapters:
         store.finish_run(run_id, "failed", {"failures": failures})
-        raise SystemExit("사용 가능한 사이트가 없습니다:\n- " + "\n- ".join(failures))
+        raise SystemExit(m("no_adapters") + "\n- " + "\n- ".join(failures))
 
     stats = {"fetched": 0, "filtered": 0, "scored": 0, "threshold": settings.fit_threshold}
     hits = []
     for ad in adapters:
-        log(f"[{ad.site}] 수집 중")
+        log(m("collecting", site=ad.site))
         try:
             kw = {}
             if ad.site.startswith(("websearch", "watch")):
@@ -122,7 +124,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             jobs = ad.fetch(settings.max_details, skip=skip, **kw)
         except (AdapterError, OSError) as e:
             failures.append(f"{ad.site}: {config.redact(str(e))}")
-            log(f"  실패: {failures[-1]}")
+            log(m("failed", msg=failures[-1]))
             continue
         stats["fetched"] += len(jobs)
         for job in jobs:
@@ -130,7 +132,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             why = reject_reason(job, prefs)
             if why:
                 stats["filtered"] += 1
-                log(f"  - 제외 {job.company} / {job.position}: {why}")
+                log(m("skipped", company=job.company, position=job.position, why=why))
                 continue
             sc = store.get_score(job.site, job.job_id)
             if sc is None:
@@ -141,7 +143,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                     continue
                 store.save_score(job.site, job.job_id, sc)
                 stats["scored"] += 1
-            log(f"  {sc['score']:>3}점 {job.company} / {job.position}")
+            log(m("scored", score=sc["score"], company=job.company, position=job.position))
             if sc["score"] >= settings.fit_threshold and not store.was_sent(job.site, job.job_id):
                 hits.append({"job": job, "score": sc})
 
@@ -152,7 +154,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         if (j.site, j.job_id) not in in_hits and not store.is_closed(j.site, j.job_id) \
                 and reject_reason(j, prefs) is None:
             hits.append({"job": j, "score": sc})
-            log(f"  이어받음 {sc['score']}점 {j.company} / {j.position}")
+            log(m("carried", score=sc["score"], company=j.company, position=j.position))
 
     # --- 지원처 확인: 회사 채용 사이트 교차 검증 (임계값 이상만) ---
     hits.sort(key=lambda h: -h["score"]["score"])
@@ -172,7 +174,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                  "status": "open" if j.status != "close" else "closed", "deadline": j.due or "상시",
                  "mismatches": [], "note": j.sections.get("지원 방법", "")}
         if v is None and settings.verify and i < settings.max_verify:
-            log(f"  회사 사이트 확인: {j.company} / {j.position}")
+            log(m("verifying", company=j.company, position=j.position))
             try:
                 v = verify_job(j, model=settings.model, claude_bin=settings.claude_bin, lang=lang)
                 store.save_verification(j.site, j.job_id, v)
@@ -181,7 +183,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                 failures.append(f"회사 사이트 확인 실패 {j.company}: {e}")
         h["verify"] = v
         if v and v.get("status") == "closed":
-            dropped.append({"job": j, "reason": "회사 사이트 기준 마감"})
+            dropped.append({"job": j, "reason": m("r_closed_company")})
         else:
             kept.append(h)
     hits = kept
@@ -200,13 +202,13 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
 
     digest = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=compact, lang=lang)
     if dry_run:
-        log("\n===== (dry-run) 브리핑 미리보기 =====\n" + digest["subject"] + "\n\n" + digest["text"])
+        log("\n" + m("dry_run_head") + "\n" + digest["subject"] + "\n\n" + digest["text"])
         preview = config.DATA_DIR / "last_digest.html"
         preview.write_text(email.html_of(digest), "utf-8")
-        log(f"HTML 미리보기: {preview}  (채널: {', '.join(channels)})")
+        log(m("html_preview", path=preview, channels=", ".join(channels)))
         status = "dry-run"
     elif compact and not hits:
-        log("오늘 브리핑은 이미 보냈고 새 추천이 없어 알림을 보내지 않았습니다.")
+        log(m("compact_silent"))
         status = "ok-silent"
     else:
         # 그날 첫 실행 = 전체 브리핑(신규가 없어도 발송), 이후 실행 = 새 추천만 간결하게
