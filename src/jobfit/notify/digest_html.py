@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from html import escape as e
 
+from .i18n import t
+
 # 따옴표 없이 쓴다: 스타일 속성이 작은따옴표라 따옴표가 들어가면 속성이 끊긴다
 FONT = ("-apple-system,BlinkMacSystemFont,Apple SD Gothic Neo,Malgun Gothic,"
         "Noto Sans KR,Segoe UI,Roboto,Helvetica,Arial,sans-serif")
@@ -48,7 +50,7 @@ def _tile(num: int, label: str, color: str) -> str:
             f"<div style='font-size:12px;color:{C['sub']};margin-top:2px'>{e(label)}</div></td>")
 
 
-def _overview(rows: list[dict]) -> str:
+def _overview(rows: list[dict], lang: str = "ko") -> str:
     if not rows:
         return ""
     trs = []
@@ -63,16 +65,16 @@ def _overview(rows: list[dict]) -> str:
             f"<td style='padding:9px 8px;border-top:1px solid {C['line']}'>"
             f"<div style='font-size:14px;color:{C['text']};font-weight:600;line-height:20px'>"
             f"{e(_clip(r['position'], 42))}</div>"
-            f"<div style='font-size:12px;color:{C['muted']};line-height:18px'>{e(_clip(r['company'], 24))}"
-            f" · {e(r['where'])}{' · 리마인더' if r['reminder'] else ''}</div></td></tr>")
-    return (_h2("한눈에 보기", len(rows), C["navy"])
+            f"<div style='font-size:12px;color:{C['muted']};line-height:18px'>{(r.get('flag') + ' ') if r.get('flag') else ''}{e(_clip(r['company'], 24))}"
+            f" · {e(r['where'])}{(' · ' + t(lang, 'reminder')) if r['reminder'] else ''}</div></td></tr>")
+    return (_h2(t(lang, "sec_overview"), len(rows), C["navy"])
             + f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
               f"style='border:1px solid {C['line']};border-radius:8px;border-collapse:separate;"
               f"overflow:hidden;background:{C['card']}'>"
             + f"<tr style='background:{C['none_bg']}'>"
-              f"<td style='padding:7px 8px;font-size:11px;color:{C['muted']}'>마감</td>"
-              f"<td align='right' style='padding:7px 8px;font-size:11px;color:{C['muted']}'>점수</td>"
-              f"<td style='padding:7px 8px;font-size:11px;color:{C['muted']}'>포지션 · 회사 · 지원처</td></tr>"
+              f"<td style='padding:7px 8px;font-size:11px;color:{C['muted']}'>{e(t(lang, 'col_due'))}</td>"
+              f"<td align='right' style='padding:7px 8px;font-size:11px;color:{C['muted']}'>{e(t(lang, 'col_score'))}</td>"
+              f"<td style='padding:7px 8px;font-size:11px;color:{C['muted']}'>{e(t(lang, 'col_pos'))}</td></tr>"
             + "".join(trs) + "</table>")
 
 
@@ -83,7 +85,7 @@ def _h2(title: str, count: int, color: str) -> str:
             f" <span style='color:{C['muted']};font-weight:500'>{count}</span></td></tr></table>")
 
 
-def _card(c: dict) -> str:
+def _card(c: dict, lang: str = "ko") -> str:
     reasons = "".join(
         f"<tr><td width='18' valign='top' style='color:{C['green']};font-weight:800;font-size:14px;"
         f"line-height:21px'>✓</td><td style='font-size:14px;line-height:21px;color:{C['text']}'>{e(r)}</td></tr>"
@@ -94,27 +96,27 @@ def _card(c: dict) -> str:
     vlist = "".join(f"<div style='font-size:12px;color:{C['sub']};line-height:18px'>· {e(_clip(d, 90))}</div>"
                     for d in c["verify_items"])
     note = (f"<div style='font-size:12px;color:{C['sub']};margin-top:4px;line-height:18px'>"
-            f"참고: {e(_clip(c['note'], 110))}</div>") if c["note"] else ""
+            f"{e(t(lang, 'note'))}: {e(_clip(c['note'], 110))}</div>") if c["note"] else ""
     summary = (f"<div style='font-size:13px;color:{C['sub']};line-height:20px;margin:10px 0 0'>"
                f"{e(_clip(c['summary'], 160))}</div>") if c["summary"] else ""
     secondary = (f"<a href='{e(c['platform_url'])}' style='font-size:12px;color:{C['muted']};"
-                 f"text-decoration:underline'>플랫폼 원문</a>") if c["platform_url"] else ""
-    rem = f" {_pill('리마인더', '#f1f3f5', C['sub'], 11)}" if c["reminder"] else ""
+                 f"text-decoration:underline'>{e(t(lang, 'platform_original'))}</a>") if c["platform_url"] else ""
+    rem = f" {_pill(t(lang, 'reminder'), '#f1f3f5', C['sub'], 11)}" if c["reminder"] else ""
     return (
         f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
         f"style='background:{C['card']};border:1px solid {C['line']};border-radius:10px;margin:0 0 12px'>"
         f"<tr><td width='64' valign='top' align='center' style='padding:16px 0 16px 10px'>"
         f"{_pill(c['dday'], dday_color(c['days']), size=12)}"
         f"<div style='font-size:28px;font-weight:800;color:{score_color(c['score'])};line-height:34px;"
-        f"margin-top:10px'>{c['score']}</div><div style='font-size:11px;color:{C['muted']}'>적합도</div></td>"
+        f"margin-top:10px'>{c['score']}</div><div style='font-size:11px;color:{C['muted']}'>{e(t(lang, 'fit'))}</div></td>"
         f"<td valign='top' style='padding:16px 16px 16px 10px'>"
-        f"<div style='font-size:13px;color:{C['muted']}'>{e(c['company'])}{rem}</div>"
+        f"<div style='font-size:13px;color:{C['muted']}'>{(c.get('flag') + ' ') if c.get('flag') else ''}{e(c['company'])}{rem}</div>"
         f"<div style='font-size:16px;font-weight:800;color:{C['text']};line-height:23px;margin:2px 0 4px'>"
         f"{e(c['position'])}</div>"
         f"<div style='font-size:12px;color:{C['sub']}'>{e(' · '.join(x for x in c['meta'] if x))}</div>"
         f"<table role='presentation' cellpadding='0' cellspacing='0' style='margin-top:10px'>{reasons}</table>"
         f"<div style='background:{C['amber_bg']};border-radius:6px;padding:7px 10px;margin-top:8px;"
-        f"font-size:13px;line-height:19px;color:{C['amber']}'><b>우려</b>&nbsp; {e(c['concern'])}</div>"
+        f"font-size:13px;line-height:19px;color:{C['amber']}'><b>{e(t(lang, 'concern'))}</b>&nbsp; {e(c['concern'])}</div>"
         f"{summary}"
         f"<div style='background:{vbg};border-radius:6px;padding:7px 10px;margin-top:10px'>"
         f"<div style='font-size:12px;font-weight:700;color:{vfg}'>{e(c['verify_title'])}</div>{vlist}{note}</div>"
@@ -127,7 +129,7 @@ def _card(c: dict) -> str:
         + "</td></tr></table>")
 
 
-def render_html(*, head: str, title: str = "아침 채용 브리핑", tiles: list[tuple[int, str, str]], overview: list[dict],
+def render_html(*, lang: str = "ko", head: str, title: str = "", tiles: list[tuple[int, str, str]], overview: list[dict],
                 sections: list[tuple[str, str, list[dict]]], empty_msg: str | None,
                 footer_items: list[tuple[str, bool]], foot: str) -> str:
     tiles_row = "<td width='8'></td>".join(_tile(n, label, C[color]) for n, label, color in tiles)
@@ -144,11 +146,11 @@ def render_html(*, head: str, title: str = "아침 채용 브리핑", tiles: lis
         # 타일
         f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin-top:12px'>"
         f"<tr>{tiles_row}</tr></table>",
-        _overview(overview),
+        _overview(overview, lang),
     ]
     for title, color, cards in sections:
         if cards:
-            body.append(_h2(title, len(cards), C[color]) + "".join(_card(c) for c in cards))
+            body.append(_h2(title, len(cards), C[color]) + "".join(_card(c, lang) for c in cards))
     if empty_msg:
         body.append(f"<div style='background:{C['card']};border:1px solid {C['line']};border-radius:10px;"
                     f"padding:22px;margin-top:16px;text-align:center;color:{C['sub']};font-size:14px'>"
@@ -158,6 +160,6 @@ def render_html(*, head: str, title: str = "아침 채용 브리핑", tiles: lis
                       f"{'⚠ ' if bad else '· '}{e(t)}</div>" for t, bad in footer_items)
         body.append(f"<div style='margin-top:24px;padding-top:12px;border-top:1px solid #dee2e6'>{lis}</div>")
     body.append(f"<div style='font-size:12px;color:{C['muted']};margin-top:12px;line-height:19px'>{e(foot)}<br>"
-                "개인 열람용 요약입니다. 수집 데이터를 재배포하지 마세요.</div>")
+                f"{e(t(lang, 'disclaimer'))}</div>")
     body.append("</td></tr></table></div>")
     return "".join(body)

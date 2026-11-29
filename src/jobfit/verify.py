@@ -36,7 +36,8 @@ SYSTEM = (
 )
 
 
-def verify_job(job: Job, *, model: str, claude_bin: str) -> dict:
+def verify_job(job: Job, *, model: str, claude_bin: str, lang: str = "ko") -> dict:
+    from .notify.i18n import LLM_LANG, norm_lang
     platform = {
         "site": job.site, "platform_url": job.url, "company": job.company, "position": job.position,
         "platform_deadline": job.due or "상시/채용시 마감", "location": job.location,
@@ -47,7 +48,8 @@ def verify_job(job: Job, *, model: str, claude_bin: str) -> dict:
         "1) known_apply_url 이 있으면 그 페이지부터 연다. 없으면 '회사명 채용' / '회사명 careers' 로 검색해 "
         "공식 채용 사이트를 찾고, 같은 포지션 공고를 찾는다.\n"
         "2) 진행 여부, 마감일, 직무명·주요 자격요건·근무지가 플랫폼 정보와 일치하는지 본다.\n"
-        "3) 지원을 플랫폼에서 하는지, 회사 사이트에서 하는지(apply_channel) 판단한다.\n\n"
+        "3) 지원을 플랫폼에서 하는지, 회사 사이트에서 하는지(apply_channel) 판단한다.\n"
+        f"mismatches 와 note 는 {LLM_LANG[norm_lang(lang)]}로 쓴다.\n\n"
         f"<platform_posting>\n{json.dumps(platform, ensure_ascii=False, indent=1)}\n\n{job.text(2500)}\n</platform_posting>"
     )
     return ask_json(prompt, VERIFY_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM,

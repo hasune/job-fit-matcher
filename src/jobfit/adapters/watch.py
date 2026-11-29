@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from ..claude import ClaudeError, ask_json
 from .base import Job
-from .websearch import EXTRACT_PROPS, NO_PLATFORM, SYSTEM, job_from_extract
+from ..countries import COUNTRIES
+from . import ats
+from .base import AdapterError
+from .websearch import EXTRACT_PROPS, NO_PLATFORM, SYSTEM, classify, job_from_extract
 
 WATCH_SCHEMA = {
     "type": "object",
@@ -24,11 +27,12 @@ class WatchAdapter:
     site = "watch"
 
     def __init__(self, companies: list, *, keywords: list[str], prefs: dict, model: str, claude_bin: str,
-                 log=print):
+                 log=print, country: str = "kr"):
         # 항목: "현대오토에버" 또는 {"name": "현대오토에버", "careers_url": "https://..."}
         self.companies = [c if isinstance(c, dict) else {"name": str(c)} for c in companies]
         self.keywords, self.prefs = keywords, prefs
-        self.model, self.claude_bin, self.log = model, claude_bin, log
+        self.model, self.claude_bin, self.log, self.country = model, claude_bin, log, country
+        self.site = "watch" if country == "kr" else f"watch-{country}"
 
     def check(self, c: dict) -> list[Job]:
         hint = f"공식 채용 페이지: {c['careers_url']}\n" if c.get("careers_url") else ""
@@ -37,13 +41,25 @@ class WatchAdapter:
             f"'{c['name']}' 의 공식 채용 페이지에서 현재 진행 중인 공고 중 아래 조건에 맞는 것을 최대 5건 찾아 정리하라.\n"
             f"{hint}- 키워드: {', '.join(self.keywords)}\n"
             f"- 희망 방향: {(self.prefs.get('direction') or '').strip()}\n"
-            "공식 채용 페이지는 회사 자체 careers/recruit 사이트나 회사가 쓰는 ATS(그리팅·나인하이어·Workday 등)다. "
+            f"공식 채용 페이지는 회사 자체 careers/recruit 사이트나 회사가 쓰는 ATS({COUNTRIES[self.country]['ats_hint']})다. "
             "조건에 맞는 공고가 없으면 postings 는 빈 배열. 각 공고의 url 은 공고 상세 페이지 URL."
         )
         out = ask_json(prompt, WATCH_SCHEMA, model=self.model, claude_bin=self.claude_bin, system=SYSTEM,
                        tools=("WebSearch", "WebFetch"), max_turns=14, timeout=480)
-        return [job_from_extract(d, fallback_url=out.get("careers_url", ""), hint={"company": c["name"]})
-                for d in out.get("postings", []) if d.get("position")]
+        jobs = []
+        for d in out.get("postings", []):
+            if not d.get("position"):
+                continue
+            if classify(d.get("url", "")) == "ats":  # ATS 공고면 공식 API 원문으로 교체
+                try:
+                    p_, b_, j_ = ats.parse_ats_url(d["url"])
+                    jobs.append(ats.fetch_job(p_, b_, j_, company=c["name"], country=self.country))
+                    continue
+                except AdapterError:
+                    pass
+            jobs.append(job_from_extract(d, fallback_url=out.get("careers_url", ""), hint={"company": c["name"]},
+                                         country=self.country))
+        return jobs
 
     def fetch(self, limit: int, skip=lambda job_id: False) -> list[Job]:
         jobs: list[Job] = []

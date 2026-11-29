@@ -10,12 +10,12 @@ from .digest_html import render_html
 
 
 def html_of(d: dict) -> str:
-    return render_html(head=d["head"], title=d["title"], tiles=d["tiles"], overview=d["overview"],
+    return render_html(lang=d.get("lang", "ko"), head=d["head"], title=d["title"], tiles=d["tiles"], overview=d["overview"],
                        sections=d["sections"], empty_msg=d["empty"], footer_items=d["footer_items"], foot=d["foot"])
 
 
-def render(hits, failures, stats, *, reminders=(), dropped=(), compact=False) -> tuple[str, str, str]:
-    d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=compact)
+def render(hits, failures, stats, *, reminders=(), dropped=(), compact=False, lang="ko") -> tuple[str, str, str]:
+    d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=compact, lang=lang)
     return d["subject"], d["text"], html_of(d)
 
 

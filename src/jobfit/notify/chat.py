@@ -10,6 +10,8 @@ import time
 import urllib.error
 import urllib.request
 
+from .i18n import t
+
 DDAY_EMOJI = {"red": "🔴", "orange": "🟠", "blue": "🔵", "gray": "⚪"}
 
 
@@ -51,11 +53,11 @@ def _post_json(url: str, payload: dict, what: str):
 
 # ---------------- Slack (Incoming Webhook, Block Kit) ----------------
 def slack_payload(d: dict, max_cards: int = 15) -> dict:
-    c_ = d["counts"]
+    L = d.get("lang", "ko")
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": f"📋 {d['title']} · {d['head']}"}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text":
-            f"*새 추천 {c_['hits']}* · 마감 임박 {c_['urgent']} · 상시채용 {c_['rolling']}"}]},
+            d.get("glance", "")}]},
     ]
     shown = 0
     for sec_title, c in _cards(d):
@@ -64,17 +66,17 @@ def slack_payload(d: dict, max_cards: int = 15) -> dict:
         if sec_title:
             blocks += [{"type": "divider"}, {"type": "section", "text": {"type": "mrkdwn", "text": f"*{sec_title}*"}}]
         reasons = "\n".join(f"✓ {r}" for r in c["reasons"])
-        rem = "  _리마인더_" if c["reminder"] else ""
-        txt = (f"{DDAY_EMOJI[_dday_tone(c['days'])]} `{c['dday']}`  *{c['score']}점*  "
+        rem = f"  _{t(L, 'reminder')}_" if c["reminder"] else ""
+        txt = (f"{DDAY_EMOJI[_dday_tone(c['days'])]} `{c['dday']}`  *{c['score']}{t(L, 'points')}*  {c.get('flag', '')} "
                f"*<{c['apply_url']}|{c['position']}>*{rem}\n{_meta(c)}\n{reasons}\n"
-               f"⚠️ 우려: {c['concern']}\n_{_verify_line(c)}_")
+               f"⚠️ {t(L, 'concern')}: {c['concern']}\n_{_verify_line(c)}_")
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": txt[:2900]},
                        "accessory": {"type": "button", "text": {"type": "plain_text", "text": c["apply_label"][:30]},
                                      "url": c["apply_url"]}})
         shown += 1
     total = sum(len(cs) for _, _, cs in d["sections"])
     if total > shown:
-        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"외 {total - shown}건은 메일 브리핑에서 확인"}]})
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": t(L, "more", n=total - shown)}]})
     if d["empty"]:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": d["empty"]}})
     tail = [("⚠️ " if bad else "· ") + t for t, bad in d["footer_items"]] + [d["foot"]]
@@ -91,19 +93,18 @@ DISCORD_COLORS = {"red": 0xE03131, "orange": 0xE8590C, "blue": 0x1C7ED6, "gray":
 
 
 def discord_payloads(d: dict) -> list[dict]:
-    c_ = d["counts"]
+    L = d.get("lang", "ko")
     embeds = []
     for _sec, c in _cards(d):
         reasons = "\n".join(f"✓ {r}" for r in c["reasons"])
         embeds.append({
-            "title": f"[{c['dday']}] {c['score']}점 · {c['position']}"[:256],
+            "title": f"[{c['dday']}] {c['score']}{t(L, 'points')} · {c['position']}"[:256],
             "url": c["apply_url"],
             "color": DISCORD_COLORS[_dday_tone(c["days"])],
-            "description": (f"**{_meta(c)}**{'  · 리마인더' if c['reminder'] else ''}\n{reasons}\n"
-                            f"⚠️ 우려: {c['concern']}\n*{_verify_line(c)}*\n[{c['apply_label']} →]({c['apply_url']})")[:4000],
+            "description": (f"{c.get('flag', '')} **{_meta(c)}**{('  · ' + t(L, 'reminder')) if c['reminder'] else ''}\n{reasons}\n"
+                            f"⚠️ {t(L, 'concern')}: {c['concern']}\n*{_verify_line(c)}*\n[{c['apply_label']} →]({c['apply_url']})")[:4000],
         })
-    head = (f"📋 **{d['title']}** · {d['head']}\n새 추천 **{c_['hits']}** · 마감 임박 **{c_['urgent']}** · "
-            f"상시채용 **{c_['rolling']}**")
+    head = f"📋 **{d['title']}** · {d['head']}\n{d.get('glance', '')}"
     if d["empty"]:
         head += f"\n{d['empty']}"
     tail = "\n".join([("⚠️ " if bad else "· ") + t for t, bad in d["footer_items"]] + [d["foot"]])
@@ -132,17 +133,17 @@ def send_discord(webhook_url: str, d: dict):
 
 # ---------------- Telegram (Bot API sendMessage, HTML) ----------------
 def telegram_messages(d: dict, limit: int = 3800) -> list[str]:
+    L = d.get("lang", "ko")
     e = html.escape
-    c_ = d["counts"]
     parts = [f"📋 <b>{e(d['title'])}</b> · {e(d['head'])}\n"
-             f"새 추천 <b>{c_['hits']}</b> · 마감 임박 <b>{c_['urgent']}</b> · 상시채용 <b>{c_['rolling']}</b>"]
+             f"{e(d.get('glance', ''))}"]
     for sec_title, c in _cards(d):
         block = f"\n<b>{e(sec_title)}</b>\n" if sec_title else ""
         reasons = "\n".join(f"✓ {e(r)}" for r in c["reasons"])
-        block += (f"\n{DDAY_EMOJI[_dday_tone(c['days'])]} <code>{e(c['dday'])}</code> <b>{c['score']}점</b> "
+        block += (f"\n{DDAY_EMOJI[_dday_tone(c['days'])]} <code>{e(c['dday'])}</code> <b>{c['score']}{e(t(L, 'points'))}</b> {c.get('flag', '')} "
                   f"<a href=\"{e(c['apply_url'], quote=True)}\">{e(c['position'])}</a>"
-                  f"{' <i>리마인더</i>' if c['reminder'] else ''}\n{e(_meta(c))}\n{reasons}\n"
-                  f"⚠️ 우려: {e(c['concern'])}\n<i>{e(_verify_line(c))}</i>")
+                  f"{(' <i>' + e(t(L, 'reminder')) + '</i>') if c['reminder'] else ''}\n{e(_meta(c))}\n{reasons}\n"
+                  f"⚠️ {e(t(L, 'concern'))}: {e(c['concern'])}\n<i>{e(_verify_line(c))}</i>")
         parts.append(block)
     if d["empty"]:
         parts.append("\n" + e(d["empty"]))

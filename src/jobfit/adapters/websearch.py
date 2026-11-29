@@ -19,16 +19,8 @@ from ..claude import ClaudeError, ask_json
 from .base import AdapterError, Job
 from .wanted import WantedAdapter
 
-# 공고 페이지를 직접 열지 않고 단서로만 쓰는 플랫폼 (2026-11 robots·약관·차단 확인 기준)
-LEAD_DOMAINS = {
-    "saramin.co.kr": "사람인", "jobkorea.co.kr": "잡코리아", "linkedin.com": "링크드인",
-    "indeed.com": "인디드", "rememberapp.co.kr": "리멤버", "remember.co.kr": "리멤버",
-    "jobplanet.co.kr": "잡플래닛", "rocketpunch.com": "로켓펀치", "catch.co.kr": "캐치",
-    "programmers.co.kr": "프로그래머스", "incruit.com": "인크루트", "albamon.com": "알바몬",
-    "wanted.co.kr": "원티드",
-}
-# robots.txt 가 공고 상세를 명시적으로 허용하는 플랫폼 → 해당 공고 1페이지만 읽는다
-FETCHABLE_PLATFORMS = {"peoplenjob.com": "피플앤잡"}
+from ..countries import COUNTRIES, FETCHABLE_PLATFORMS, LEAD_DOMAINS
+from . import ats
 
 DISCOVER_SCHEMA = {
     "type": "object",
@@ -90,8 +82,12 @@ def classify(url: str) -> str:
     host = u.netloc.lower()
     if _host_match(host, ["wanted.co.kr"]):
         return "wanted" if re.search(r"/wd/\d+", u.path) else "skip"
-    if _host_match(host, FETCHABLE_PLATFORMS):
-        return "fetchable" if u.path.startswith("/jobs/") else "skip"
+    a = ats.parse_ats_url(url)
+    if a:
+        return "ats" if a[2] else "skip"
+    d = _host_match(host, FETCHABLE_PLATFORMS)
+    if d:
+        return "fetchable" if u.path.startswith(FETCHABLE_PLATFORMS[d][1]) else "skip"
     if _host_match(host, LEAD_DOMAINS):
         return "lead"
     return "fetchable"
@@ -99,8 +95,11 @@ def classify(url: str) -> str:
 
 def platform_name(url: str) -> str:
     host = urlparse(url).netloc.lower()
-    d = _host_match(host, LEAD_DOMAINS) or _host_match(host, FETCHABLE_PLATFORMS)
-    return LEAD_DOMAINS.get(d) or FETCHABLE_PLATFORMS.get(d) or host
+    d = _host_match(host, LEAD_DOMAINS)
+    if d:
+        return LEAD_DOMAINS[d]
+    d = _host_match(host, FETCHABLE_PLATFORMS)
+    return FETCHABLE_PLATFORMS[d][0] if d else host
 
 
 TRACKING_PARAMS = ("utm_", "ref", "source", "gh_src", "fbclid", "gclid", "lever-source")
@@ -115,7 +114,7 @@ def company_job_id(url: str) -> str:
 
 
 def job_from_extract(d: dict, *, fallback_url: str, hint: dict, site: str = "company",
-                     apply_type: str = "company_site") -> Job:
+                     apply_type: str = "company_site", country: str = "kr") -> Job:
     url = d.get("url") or fallback_url
     yf, yt = d.get("years_from", -1), d.get("years_to", -1)
     return Job(
@@ -127,7 +126,7 @@ def job_from_extract(d: dict, *, fallback_url: str, hint: dict, site: str = "com
         employment_type=d.get("employment_type", ""), status=d.get("status", "unknown"),
         sections={"주요업무": d.get("main_tasks", ""), "자격요건": d.get("requirements", ""),
                   "우대사항": d.get("preferred", ""), "지원 방법": d.get("apply_note", "")},
-        apply_type=apply_type, apply_url=url if apply_type == "company_site" else "",
+        apply_type=apply_type, apply_url=url if apply_type == "company_site" else "", country=country,
     )
 
 
@@ -135,10 +134,12 @@ class WebSearchAdapter:
     site = "websearch"
 
     def __init__(self, *, keywords: list[str], prefs: dict, model: str, claude_bin: str,
-                 delay=(3.0, 7.0), log=print):
+                 delay=(3.0, 7.0), log=print, country: str = "kr", locations: list[str] | None = None):
         if not keywords:
             raise AdapterError("검색 키워드가 없습니다 (preferences.keywords 또는 profile.search_keywords)")
         self.keywords, self.prefs = keywords, prefs
+        self.country, self.locations = country, locations
+        self.site = "websearch" if country == "kr" else f"websearch-{country}"
         self.model, self.claude_bin = model, claude_bin
         self.delay, self.log = delay, log
 
@@ -147,15 +148,19 @@ class WebSearchAdapter:
                         system=SYSTEM, tools=tools, max_turns=max_turns, timeout=timeout)
 
     def discover(self, n: int) -> list[dict]:
-        p = self.prefs
+        p, c = self.prefs, COUNTRIES[self.country]
+        locs = self.locations or p.get("locations") or []
+        visa = ("- 비자 스폰서십을 제공하는 공고 우선 (visa sponsorship)\n"
+                if p.get("visa_sponsorship") and self.country != "kr" else "")
         prompt = (
-            f"다음 조건에 맞는 한국 채용 공고를 웹 검색으로 최대 {n}건 찾아라. 여러 출처를 고르게 섞는다.\n"
+            f"다음 조건에 맞는 {c['label']} 채용 공고를 웹 검색으로 최대 {n}건 찾아라. 여러 출처를 고르게 섞는다.\n"
+            f"검색어는 {c['search_lang']}로 쓰되, 키워드는 현지 표현으로 바꿔도 된다.\n"
             f"- 키워드: {', '.join(self.keywords)}\n"
             f"- 희망 방향: {(p.get('direction') or '').strip()}\n"
-            f"- 지역: {', '.join(p.get('locations') or ['전국'])} / 기업 규모 선호: {', '.join(p.get('company_size') or [])}\n"
+            f"- 지역: {', '.join(map(str, locs)) or '제한 없음'} / 기업 규모 선호: {', '.join(p.get('company_size') or [])}\n"
+            f"{visa}"
             f"- 최근 {p.get('recent_days', 7)}일 안팎에 올라왔거나 현재 진행 중인 공고 우선\n\n"
-            "검색할 출처 예: site:wanted.co.kr/wd, 회사 공식 채용 사이트(careers·recruit·채용), greetinghr, ninehire, "
-            "피플앤잡(외국계), 리멤버, 잡코리아, 사람인, 점핏, 링크드인, 인디드.\n"
+            f"검색할 출처 예: {c['sources']}.\n"
             "검색 결과 페이지(SERP)에 보이는 정보만 쓰고, 채용 플랫폼 페이지는 열지 않는다.\n"
             "제외: 목록/검색 페이지, 이미 마감 표시된 공고. URL 은 검색 결과에 실제로 나온 것만(추측 금지)."
         )
@@ -167,14 +172,14 @@ class WebSearchAdapter:
         d = self._ask(prompt, EXTRACT_SCHEMA, ("WebFetch",), 6)
         if not d.get("is_job_posting"):
             return None
-        return job_from_extract(d, fallback_url=url, hint=hint)
+        return job_from_extract(d, fallback_url=url, hint=hint, country=self.country)
 
     def resolve_lead(self, lead: dict) -> Job:
         """플랫폼 단서 → 회사 공식 채용 페이지에서 같은 공고를 찾아 정리. 못 찾으면 검색 요약 기반 Job."""
         src = platform_name(lead["url"])
         prompt = (
             f"{NO_PLATFORM}\n"
-            f"'{lead['company']}' 의 공식 채용 페이지(자체 careers 사이트 또는 그리팅·나인하이어 등 ATS)에서 "
+            f"'{lead['company']}' 의 공식 채용 페이지(자체 careers 사이트 또는 ATS: {COUNTRIES[self.country]['ats_hint']})에서 "
             f"'{lead['position']}' 공고를 찾아 내용을 정리하라. 검색은 '{lead['company']} 채용', "
             f"'{lead['company']} careers' 등으로 한다. 같은 공고를 찾지 못했으면 is_job_posting=false.\n"
             f"참고(검색 결과 요약, 출처 {src}): {lead.get('snippet', '')}"
@@ -184,8 +189,15 @@ class WebSearchAdapter:
         except ClaudeError as e:
             self.log(f"  단서 확인 실패 {lead['company']}: {e}")
             d = {"is_job_posting": False}
-        if d.get("is_job_posting") and classify(d.get("url", "")) == "fetchable":
-            return job_from_extract(d, fallback_url=d["url"], hint=lead)
+        kind = classify(d.get("url", "")) if d.get("is_job_posting") else ""
+        if kind == "ats":
+            try:
+                p_, b_, j_ = ats.parse_ats_url(d["url"])
+                return ats.fetch_job(p_, b_, j_, company=lead["company"], country=self.country)
+            except AdapterError:
+                kind = "fetchable"
+        if kind == "fetchable":
+            return job_from_extract(d, fallback_url=d["url"], hint=lead, country=self.country)
         # 공식 페이지에서 못 찾음 → 검색 결과 요약만으로 평가 (플랫폼 원문 미확인)
         return Job(
             site="lead", job_id=company_job_id(lead["url"]), company=lead["company"],
@@ -193,13 +205,13 @@ class WebSearchAdapter:
             status="unknown",
             sections={"검색 결과 요약": lead.get("snippet", ""),
                       "참고": f"{src} 공고 — 원문 미확인(검색 결과 기준). 지원 전 원문을 확인하세요."},
-            apply_type="platform",
+            apply_type="platform", country=self.country,
         )
 
     def fetch(self, limit: int, skip=lambda job_id: False, skip_wanted=lambda job_id: False) -> list[Job]:
         found = self.discover(limit * 2)
         self.log(f"  검색 후보 {len(found)}건")
-        wanted_ids, direct, leads = [], [], []
+        wanted_ids, direct, leads, ats_urls = [], [], [], []
         for f in found:
             kind = classify(f["url"])
             jid = company_job_id(f["url"])
@@ -207,16 +219,28 @@ class WebSearchAdapter:
                 wid = re.search(r"/wd/(\d+)", f["url"]).group(1)
                 if wid not in wanted_ids and not skip_wanted(wid):
                     wanted_ids.append(wid)
+            elif kind == "ats":
+                p_, b_, j_ = ats.parse_ats_url(f["url"])
+                if not skip(f"{b_}:{j_}"):
+                    ats_urls.append((p_, b_, j_, f))
             elif kind == "fetchable" and not skip(jid):
                 direct.append(f)
             elif kind == "lead" and not skip(jid):
                 leads.append(f)
             elif kind == "skip":
                 self.log(f"  건너뜀(목록/검색 페이지): {f['url']}")
-        self.log(f"  원티드 {len(wanted_ids)} · 공식/허용 페이지 {len(direct)} · 플랫폼 단서 {len(leads)}")
+        self.log(f"  원티드 {len(wanted_ids)} · ATS API {len(ats_urls)} · 공식/허용 페이지 {len(direct)} · "
+                 f"플랫폼 단서 {len(leads)}")
         jobs: list[Job] = []
         if wanted_ids:
             jobs += WantedAdapter(wanted_ids, delay=self.delay, log=self.log).fetch(limit)
+        for p_, b_, j_, f in ats_urls:
+            if len(jobs) >= limit:
+                break
+            try:
+                jobs.append(ats.fetch_job(p_, b_, j_, company=f["company"], country=self.country))
+            except AdapterError as e:
+                self.log(f"  ATS 조회 실패(마감 가능): {e}")
         for f in direct:
             if len(jobs) >= limit:
                 break

@@ -21,6 +21,8 @@ def main(argv=None):
     pm = sub.add_parser("preview-mail", help="가상 데이터로 브리핑 메일 디자인 미리보기")
     pm.add_argument("--send", action="store_true", help="선택한 알림 채널로 실제 발송")
     pm.add_argument("--channels", help="쉼표 구분 (기본: preferences notify.channels)")
+    pm.add_argument("--lang", help="ko | en | ja (기본: preferences language)")
+    pm.add_argument("--country", default="kr", help="kr | us | ca | au | jp — 해당 국가 가상 데이터")
     sc = sub.add_parser("schedule", help="매일 자동 실행 등록/해제")
     sc.add_argument("action", choices=["install", "uninstall", "status"])
     sc.add_argument("--time", action="append", help="HH:MM, 여러 번 지정 가능 (기본: preferences notify.times 또는 08:00)")
@@ -42,22 +44,23 @@ def main(argv=None):
         send(settings, "[job-fit] 테스트 메일", "SMTP 설정이 정상입니다.", "<p>SMTP 설정이 정상입니다.</p>")
         print(f"발송 완료 → {settings.notify_email}")
     elif a.cmd == "preview-mail":
-        from .notify.email import render, send
-        from .notify.sample import sample_digest
-        hits, failures, stats, reminders, dropped = sample_digest()
-        subject, text, html_body = render(hits, failures, stats, reminders=reminders, dropped=dropped)
-        out = config.DATA_DIR / "sample_digest.html"
+        from .notify import dispatch, selected_channels
+        from .notify.digest import build_digest
+        from .notify.email import html_of
+        from .notify.i18n import norm_lang
+        from .notify.sample import sample_digest, sample_global
+        prefs = config.load_yaml(config.PREFS_PATH)
+        lang = norm_lang(a.lang or prefs.get("language"))
+        data = sample_digest() if a.country == "kr" else sample_global(a.country, lang)
+        hits, failures, stats, reminders, dropped = data
+        d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, lang=lang)
+        out = config.DATA_DIR / f"sample_digest_{a.country}_{lang}.html"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(html_body, "utf-8")
-        print(f"{subject}\nHTML: {out}")
+        out.write_text(html_of(d), "utf-8")
+        print(f"{d['subject']}\nHTML: {out}")
         if a.send:
-            from .notify import dispatch, selected_channels
-            from .notify.digest import build_digest
-            prefs = config.load_yaml(config.PREFS_PATH)
             chans = a.channels.split(",") if a.channels else selected_channels(prefs)
-            d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped)
-            d["subject"] = "(샘플) " + d["subject"]
-            d["title"] = "(샘플) " + d["title"]
+            d["subject"] = f"(sample {a.country.upper()}/{lang}) " + d["subject"]
             dispatch(settings, d, chans)
     elif a.cmd == "schedule":
         from . import schedule

@@ -15,42 +15,63 @@ from .verify import verify_job
 from .adapters.base import Job
 
 
+def _watch_entries(prefs: dict, code: str) -> list[dict]:
+    """관심 기업 → 해당 국가 항목. 최상위 목록에서 country 미지정 항목은 첫 번째 국가로 본다."""
+    from .countries import country_cfg, country_codes
+    first = country_codes(prefs)[0]
+    norm = lambda c: c if isinstance(c, dict) else {"name": str(c)}  # noqa: E731
+    out = [{**norm(c), "country": code} for c in (prefs.get("watch_companies") or [])
+           if (norm(c).get("country") or first) == code]
+    out += [{**norm(c), "country": code} for c in country_cfg(prefs, code)["watch_companies"]]
+    return out
+
+
 def build_adapters(prefs: dict, profile: dict, settings, log):
+    from .countries import country_cfg, country_codes
     sites = prefs.get("sites") or {}
-    keywords = prefs.get("keywords") or profile.get("search_keywords") or []
+    base_kw = prefs.get("keywords") or profile.get("search_keywords") or []
     adapters, problems = [], []
-    if sites.get("saramin"):
-        from .adapters.saramin import SaraminAdapter
-        try:
-            adapters.append(SaraminAdapter(
-                os.environ.get("SARAMIN_API_KEY", "").strip(), keywords=keywords[:8],
-                locations=prefs.get("locations") or ["all"],
-                job_types=prefs.get("employment_types") or [],
-                days=int(prefs.get("recent_days", 7)), log=log))
-        except AdapterError as e:
-            problems.append(f"사람인: {e}")
-    if sites.get("wanted"):
-        from .adapters.wanted import WantedAdapter, read_ids
-        ids = read_ids(config.INPUTS_DIR / "wanted_urls.txt")
-        if ids:
-            adapters.append(WantedAdapter(ids, delay=(settings.delay_min, settings.delay_max), log=log))
-        elif not sites.get("websearch"):
-            problems.append("원티드: inputs/wanted_urls.txt 에 공고 링크가 없습니다")
-    if sites.get("websearch"):
-        from .adapters.websearch import WebSearchAdapter
-        try:
-            adapters.append(WebSearchAdapter(
-                keywords=keywords[:10], prefs=prefs, model=settings.model, claude_bin=settings.claude_bin,
-                delay=(settings.delay_min, settings.delay_max), log=log))
-        except AdapterError as e:
-            problems.append(f"웹 검색: {e}")
-    watch = prefs.get("watch_companies") or []
-    if watch:
-        from .adapters.watch import WatchAdapter
-        adapters.append(WatchAdapter(watch, keywords=keywords[:10], prefs=prefs, model=settings.model,
-                                     claude_bin=settings.claude_bin, log=log))
-    if sites.get("jobkorea"):
-        problems.append("잡코리아: v0.2 에서 지원 예정")
+    delay = (settings.delay_min, settings.delay_max)
+    for code in country_codes(prefs):
+        cfg = country_cfg(prefs, code)
+        keywords = cfg["keywords"] or base_kw
+        if code == "kr":
+            if sites.get("saramin"):
+                from .adapters.saramin import SaraminAdapter
+                try:
+                    adapters.append(SaraminAdapter(
+                        os.environ.get("SARAMIN_API_KEY", "").strip(), keywords=keywords[:8],
+                        locations=cfg["locations"] or ["all"], job_types=prefs.get("employment_types") or [],
+                        days=int(prefs.get("recent_days", 7)), log=log))
+                except AdapterError as e:
+                    problems.append(f"사람인: {e}")
+            if sites.get("wanted"):
+                from .adapters.wanted import WantedAdapter, read_ids
+                ids = read_ids(config.INPUTS_DIR / "wanted_urls.txt")
+                if ids:
+                    adapters.append(WantedAdapter(ids, delay=delay, log=log))
+                elif not sites.get("websearch"):
+                    problems.append("원티드: inputs/wanted_urls.txt 에 공고 링크가 없습니다")
+            if sites.get("jobkorea"):
+                problems.append("잡코리아: 공식 API 가 공공기관·학교 대상이라 웹 검색 단서로만 지원합니다")
+        if sites.get("websearch", code != "kr"):
+            from .adapters.websearch import WebSearchAdapter
+            try:
+                adapters.append(WebSearchAdapter(
+                    keywords=keywords[:10], prefs=prefs, model=settings.model, claude_bin=settings.claude_bin,
+                    delay=delay, log=log, country=code, locations=cfg["locations"]))
+            except AdapterError as e:
+                problems.append(f"웹 검색({code}): {e}")
+        watch = _watch_entries(prefs, code)
+        ats_watch = [c for c in watch if c.get("ats")]
+        web_watch = [c for c in watch if not c.get("ats")]
+        if ats_watch:
+            from .adapters.ats import ATSWatchAdapter
+            adapters.append(ATSWatchAdapter(ats_watch, keywords=keywords, log=log))
+        if web_watch:
+            from .adapters.watch import WatchAdapter
+            adapters.append(WatchAdapter(web_watch, keywords=keywords[:10], prefs=prefs, model=settings.model,
+                                         claude_bin=settings.claude_bin, log=log, country=code))
     return adapters, problems
 
 
@@ -69,6 +90,8 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     if not force and not dry_run and store.runs_today() >= max_runs:
         raise SystemExit(f"오늘 실행 한도({max_runs}회)를 넘었습니다. --force 로 무시할 수 있습니다.")
     channels = selected_channels(prefs)
+    from .notify.i18n import norm_lang
+    lang = norm_lang(prefs.get("language"))
     compact = store.briefed_today() and not dry_run
     run_id = store.start_run("dry-run" if dry_run else "running")
 
@@ -82,9 +105,15 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     for ad in adapters:
         log(f"[{ad.site}] 수집 중")
         try:
-            kw = {"skip_wanted": lambda jid: store.skip("wanted", jid)} if ad.site == "websearch" else {}
-            if ad.site in ("websearch", "watch"):
-                skip = lambda jid: any(store.skip(s, jid) for s in ("company", "lead", "peoplenjob"))  # noqa: E731
+            kw = {}
+            if ad.site.startswith(("websearch", "watch")):
+                # 웹 검색·관심 기업은 여러 출처(회사 사이트·단서·피플앤잡·ATS)의 공고를 만든다
+                skip = lambda jid: any(store.skip(s, jid) for s in  # noqa: E731
+                                       ("company", "lead", "peoplenjob", "greenhouse", "lever", "ashby"))
+                if ad.site.startswith("websearch"):
+                    kw = {"skip_wanted": lambda jid: store.skip("wanted", jid)}
+            elif ad.site == "ats":
+                skip = store.skip  # (site, job_id)
             else:
                 skip = lambda jid, s=ad.site: store.skip(s, jid)  # noqa: E731
             jobs = ad.fetch(settings.max_details, skip=skip, **kw)
@@ -103,7 +132,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             sc = store.get_score(job.site, job.job_id)
             if sc is None:
                 try:
-                    sc = score_job(job, profile, prefs, model=settings.model, claude_bin=settings.claude_bin)
+                    sc = score_job(job, profile, prefs, model=settings.model, claude_bin=settings.claude_bin, lang=lang)
                 except ClaudeError as e:
                     failures.append(f"평가 실패 {job.site}/{job.job_id}: {e}")
                     continue
@@ -134,7 +163,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             v = {"apply_channel": "platform", "company_posting_url": "", "found_on_company_site": False,
                  "status": "unknown", "deadline": "", "mismatches": [],
                  "note": j.sections.get("참고", "")}
-        if v is None and j.site == "company":
+        if v is None and j.site in ("company", "greenhouse", "lever", "ashby"):
             # 이미 회사 채용 페이지에서 직접 읽은 공고 → 별도 교차 확인 불필요
             v = {"apply_channel": "company_site", "company_posting_url": j.url, "found_on_company_site": True,
                  "status": "open" if j.status != "close" else "closed", "deadline": j.due or "상시",
@@ -142,7 +171,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         if v is None and settings.verify and i < settings.max_verify:
             log(f"  회사 사이트 확인: {j.company} / {j.position}")
             try:
-                v = verify_job(j, model=settings.model, claude_bin=settings.claude_bin)
+                v = verify_job(j, model=settings.model, claude_bin=settings.claude_bin, lang=lang)
                 store.save_verification(j.site, j.job_id, v)
                 stats["verified"] += 1
             except ClaudeError as e:
@@ -166,7 +195,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         if sc and not (v and v.get("status") == "closed"):
             reminders.append({"job": j, "score": sc, "verify": v, "reminder": True})
 
-    digest = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=compact)
+    digest = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=compact, lang=lang)
     if dry_run:
         log("\n===== (dry-run) 브리핑 미리보기 =====\n" + digest["subject"] + "\n\n" + digest["text"])
         preview = config.DATA_DIR / "last_digest.html"

@@ -122,7 +122,7 @@ def test_websearch_classify():
     assert classify("https://www.peoplenjob.com/jobs?q=a") == "skip"
     assert classify("https://career.hyundai-autoever.com/ko/o/12345") == "fetchable"
     assert classify("https://notsaramin.co.kr.evil.com/x") == "fetchable"  # 접미사 위장 도메인은 플랫폼 아님
-    assert platform_name("https://kr.indeed.com/viewjob?jk=1") == "인디드"
+    assert platform_name("https://kr.indeed.com/viewjob?jk=1") == "Indeed"
     assert company_job_id("https://a.greetinghr.com/o/1?utm_medium=x") == company_job_id("https://a.greetinghr.com/o/1")
 
 
@@ -180,3 +180,27 @@ def test_pending_hits(tmp_path):
     assert len(st.pending_hits(75)) == 1
     st.mark_sent([("wanted", "1")])
     assert st.pending_hits(75) == []
+
+
+def test_global_employment_and_i18n():
+    from jobfit.notify.digest import build_digest
+    from jobfit.notify.sample import sample_global
+    assert reject_reason(Job("lever", "1", "A", "B", "u", employment_type="Full-time", country="us"),
+                         {"employment_types": ["regular"]}) is None
+    assert reject_reason(Job("company", "1", "A", "B", "u", employment_type="正社員", country="jp"),
+                         {"employment_types": ["regular"]}) is None
+    for country in ("us", "ca", "au", "jp"):
+        for lang in ("ko", "en", "ja"):
+            d = build_digest(*sample_global(country, lang)[:3], lang=lang)
+            assert d["lang"] == lang and d["counts"]["hits"] == 4
+
+
+def test_ats_url_parsing():
+    from jobfit.adapters.ats import parse_ats_url, parse_spec
+    assert parse_ats_url("https://boards.greenhouse.io/stripe/jobs/123") == ("greenhouse", "stripe", "123")
+    assert parse_ats_url("https://job-boards.greenhouse.io/acme/jobs/9?gh_src=x") == ("greenhouse", "acme", "9")
+    assert parse_ats_url("https://jobs.lever.co/palantir/abc-123") == ("lever", "palantir", "abc-123")
+    assert parse_ats_url("https://jobs.ashbyhq.com/ramp/uuid-1") == ("ashby", "ramp", "uuid-1")
+    assert parse_ats_url("https://jobs.lever.co/palantir") == ("lever", "palantir", None)
+    assert parse_ats_url("https://example.com/careers") is None
+    assert parse_spec("greenhouse:stripe") == ("greenhouse", "stripe")

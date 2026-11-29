@@ -5,9 +5,13 @@ import re
 
 from .adapters.base import Job
 
-EMPLOYMENT_ALIASES = {"regular": ["regular", "정규직"], "contract": ["contract", "계약직"],
-                      "intern": ["intern", "인턴"], "freelance": ["freelance", "프리랜서"],
-                      "contract_to_regular": ["정규직 전환"]}
+EMPLOYMENT_ALIASES = {
+    "regular": ["regular", "정규직", "full-time", "full time", "fulltime", "permanent", "正社員", "正規"],
+    "contract": ["contract", "계약직", "契約社員", "fixed-term", "temporary"],
+    "intern": ["intern", "인턴", "インターン"],
+    "freelance": ["freelance", "프리랜서", "contractor", "業務委託"],
+    "contract_to_regular": ["정규직 전환", "contract-to-hire", "正社員登用"],
+}
 
 
 def salary_floor_manwon(text: str) -> int | None:
@@ -25,7 +29,7 @@ def salary_floor_manwon(text: str) -> int | None:
 def reject_reason(job: Job, prefs: dict) -> str | None:
     if job.status == "close":
         return "마감된 공고"
-    hay = f"{job.position} {job.company} {job.employment_type}"
+    hay = f"{job.position} {job.company} {job.employment_type}".lower()
     for kw in prefs.get("exclude_keywords") or []:
         if kw and kw.lower() in job.position.lower():
             return f"제외 키워드: {kw}"
@@ -41,7 +45,7 @@ def reject_reason(job: Job, prefs: dict) -> str | None:
     types = prefs.get("employment_types") or []
     if types and job.employment_type:
         names = [a for t in types for a in EMPLOYMENT_ALIASES.get(t, [t])]
-        if not any(n in hay for n in names):
+        if not any(n.lower() in hay for n in names):
             return f"근무형태: {job.employment_type}"
     smin = prefs.get("salary_min_manwon")
     floor = salary_floor_manwon(job.sections.get("연봉", ""))

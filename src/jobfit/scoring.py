@@ -38,17 +38,24 @@ RUBRIC = """평가 항목(각 0~100)과 가중치:
 - level(20%): 레벨·연차·리드 요구 일치
 - growth(15%): 희망 방향 기준 커리어 확장성
 - preferences(15%): 기업 규모·연봉·근무형태·지역 등 희망 조건 부합(불명확하면 50)
-score 는 가중 평균을 기준으로 하되 치명적 우려가 있으면 낮춘다. 한국어로 답한다."""
+score 는 가중 평균을 기준으로 하되 치명적 우려가 있으면 낮춘다.
+해외 공고는 근무 국가·비자(스폰서십 여부)·언어 요건을 preferences 와 대조해 우려에 반영한다."""
 
 
-def score_job(job: Job, profile: dict, prefs: dict, *, model: str, claude_bin: str) -> dict:
+def score_job(job: Job, profile: dict, prefs: dict, *, model: str, claude_bin: str, lang: str = "ko") -> dict:
+    from .notify.i18n import LLM_LANG, norm_lang
     prof = {k: v for k, v in profile.items() if not k.startswith("_")}
     soft = {k: prefs.get(k) for k in ("company_size", "salary_min_manwon", "remote", "direction",
-                                      "locations", "years") if prefs.get(k)}
+                                      "locations", "years", "visa_sponsorship") if prefs.get(k)}
+    if job.country != "kr":
+        from .countries import country_cfg
+        cfg = country_cfg(prefs, job.country)
+        soft[f"{job.country}_preferences"] = {k: v for k, v in cfg.items() if v and k != "watch_companies"}
     meta = {"company": job.company, "position": job.position, "due": job.due or "상시/미정",
             "location": job.location, "years": [job.years_from, job.years_to],
-            "employment_type": job.employment_type, "remote": job.remote}
-    prompt = (f"{RUBRIC}\n\n<candidate_profile>\n{yaml.safe_dump(prof, allow_unicode=True)}</candidate_profile>\n\n"
+            "employment_type": job.employment_type, "remote": job.remote, "country": job.country}
+    out_lang = LLM_LANG[norm_lang(lang)]
+    prompt = (f"{RUBRIC}\nreasons·concern·summary 는 {out_lang}로 쓴다.\n\n<candidate_profile>\n{yaml.safe_dump(prof, allow_unicode=True)}</candidate_profile>\n\n"
               f"<preferences>\n{yaml.safe_dump(soft, allow_unicode=True)}</preferences>\n\n"
               f"<job_posting site=\"{job.site}\">\n{json.dumps(meta, ensure_ascii=False)}\n\n{job.text()}\n</job_posting>")
     return ask_json(prompt, SCORE_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM)
