@@ -44,6 +44,11 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
                 delay=(settings.delay_min, settings.delay_max), log=log))
         except AdapterError as e:
             problems.append(f"웹 검색: {e}")
+    watch = prefs.get("watch_companies") or []
+    if watch:
+        from .adapters.watch import WatchAdapter
+        adapters.append(WatchAdapter(watch, keywords=keywords[:10], prefs=prefs, model=settings.model,
+                                     claude_bin=settings.claude_bin, log=log))
     if sites.get("jobkorea"):
         problems.append("잡코리아: v0.2 에서 지원 예정")
     return adapters, problems
@@ -78,8 +83,11 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         log(f"[{ad.site}] 수집 중")
         try:
             kw = {"skip_wanted": lambda jid: store.skip("wanted", jid)} if ad.site == "websearch" else {}
-            jobs = ad.fetch(settings.max_details, skip=lambda jid, s=ad.site: store.skip(
-                "company" if s == "websearch" else s, jid), **kw)
+            if ad.site in ("websearch", "watch"):
+                skip = lambda jid: any(store.skip(s, jid) for s in ("company", "lead", "peoplenjob"))  # noqa: E731
+            else:
+                skip = lambda jid, s=ad.site: store.skip(s, jid)  # noqa: E731
+            jobs = ad.fetch(settings.max_details, skip=skip, **kw)
         except (AdapterError, OSError) as e:
             failures.append(f"{ad.site}: {config.redact(str(e))}")
             log(f"  실패: {failures[-1]}")
@@ -112,6 +120,11 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     for i, h in enumerate(hits):
         j = h["job"]
         v = store.get_verification(j.site, j.job_id)
+        if v is None and j.site == "lead":
+            # 단서 확인 단계에서 이미 회사 공식 페이지를 찾아봤고 못 찾은 공고
+            v = {"apply_channel": "platform", "company_posting_url": "", "found_on_company_site": False,
+                 "status": "unknown", "deadline": "", "mismatches": [],
+                 "note": j.sections.get("참고", "")}
         if v is None and j.site == "company":
             # 이미 회사 채용 페이지에서 직접 읽은 공고 → 별도 교차 확인 불필요
             v = {"apply_channel": "company_site", "company_posting_url": j.url, "found_on_company_site": True,

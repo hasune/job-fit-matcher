@@ -5,7 +5,8 @@
 sites:
   saramin: true        # .env 에 SARAMIN_API_KEY 필요 (공식 오픈 API)
   wanted: false        # inputs/wanted_urls.txt 에 공고 링크를 넣는 방식
-  websearch: true      # 키 불필요. Claude 웹 검색으로 원티드·회사 채용 사이트 공고 탐색
+  websearch: true      # 키 불필요. 검색엔진으로 원티드·피플앤잡·회사 채용 사이트를 찾고,
+                       # 리멤버·인디드·링크드인·잡코리아 등은 단서로 써서 회사 공식 페이지에서 원문 확인
   # jobkorea: v0.2 예정
 
 # ---- 알림: 어디로, 언제 ----
@@ -14,6 +15,12 @@ notify:
   times: ["08:00"]                  # 하루 여러 번 가능 예: ["08:00", "12:30", "18:00"]
                                     # 첫 실행 = 전체 브리핑, 이후 = 새 추천이 있을 때만 간결하게
                                     # 바꾼 뒤 `uv run jobfit schedule install` 로 다시 등록
+
+# ---- 관심 기업 감시 (선택) ----
+# 매 실행마다 이 회사들의 공식 채용 페이지를 직접 확인 (회사당 약 1~2분, Claude 사용량)
+watch_companies:
+  - 예시전자
+  # - { name: 예시모빌리티, careers_url: "https://careers.example.com" }
 
 # ---- 검색 ----
 keywords: [MLOps, AI 플랫폼, 쿠버네티스, 머신러닝 엔지니어]   # 비우면 profile.yaml 의 search_keywords 사용

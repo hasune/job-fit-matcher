@@ -112,11 +112,17 @@ def test_launchd_plist(tmp_path):
 
 
 def test_websearch_classify():
-    from jobfit.adapters.websearch import classify, company_job_id
+    from jobfit.adapters.websearch import classify, company_job_id, platform_name
     assert classify("https://www.wanted.co.kr/wd/123?utm=x") == "wanted"
-    assert classify("https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=1") == "skip"
     assert classify("https://www.wanted.co.kr/search?query=a") == "skip"
-    assert classify("https://career.hyundai-autoever.com/ko/o/12345") == "company"
+    assert classify("https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=1") == "lead"
+    assert classify("https://kr.indeed.com/viewjob?jk=1") == "lead"
+    assert classify("https://career.rememberapp.co.kr/job/posting/1") == "lead"
+    assert classify("https://www.peoplenjob.com/jobs/123") == "fetchable"
+    assert classify("https://www.peoplenjob.com/jobs?q=a") == "skip"
+    assert classify("https://career.hyundai-autoever.com/ko/o/12345") == "fetchable"
+    assert classify("https://notsaramin.co.kr.evil.com/x") == "fetchable"  # 접미사 위장 도메인은 플랫폼 아님
+    assert platform_name("https://kr.indeed.com/viewjob?jk=1") == "인디드"
     assert company_job_id("https://a.greetinghr.com/o/1?x=1") == company_job_id("https://a.greetinghr.com/o/1")
 
 

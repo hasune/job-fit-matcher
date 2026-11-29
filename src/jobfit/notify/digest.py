@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from datetime import date
 
-SITE_NAMES = {"saramin": "사람인", "wanted": "원티드", "jobkorea": "잡코리아", "company": "회사 채용 사이트"}
+SITE_NAMES = {"saramin": "사람인", "wanted": "원티드", "jobkorea": "잡코리아", "company": "회사 채용 사이트",
+              "lead": "검색 단서", "peoplenjob": "피플앤잡"}
 WEEKDAYS = "월화수목금토일"
 URGENT_DAYS = 3
 
