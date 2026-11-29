@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""가짜 `claude` CLI — `claude -p --output-format json --json-schema ...` 와 같은 계약으로 정해진 JSON 을 돌려준다.
+
+- 스키마 모양으로 호출 종류(discover/extract/lead/watch/score/verify/profile)를 알아낸다.
+- 프롬프트가 지정한 출력 언어("…로만")를 따른다. 지정이 없으면 한국어로 쓴다(실제 모델이 프롬프트
+  언어를 따라가던 현상을 흉내 → 언어 지정이 빠진 프롬프트를 테스트가 잡아낸다).
+- 원문 표기 규칙("괄호 주석을 붙이지 않는다")이 없으면 직무명에 한국어 주석을 붙인다(같은 이유).
+- WebFetch 흉내: 추출 대상 URL 이 목 서버면 실제로 GET 해 404·지연을 반영한다(외부 URL 은 열지 않음).
+- 장애 주입: 시나리오의 fault 또는 env FAKE_CLAUDE_FAULTS="score=timeout,discover=exit1"
+  모드: broken_json | truncated | is_error | exit1 | no_struct | timeout | empty
+- 모든 호출을 FAKE_CLAUDE_LOG(jsonl)에 기록한다(argv·cwd·종류·프롬프트) → 도구 차단·비밀값 검사용.
+"""
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import scenario as S  # noqa: E402
+
+LANG_RE = re.compile(r"(한국어|English|日本語)로만")
+LANG_OF = {"한국어": "ko", "English": "en", "日本語": "ja"}
+
+
+def arg(name, default=None):
+    a = sys.argv
+    return a[a.index(name) + 1] if name in a else default
+
+
+def kind_of(schema: dict, tools: str) -> str:
+    p = schema.get("properties", {})
+    if "postings" in p:
+        item = p["postings"]["items"]["properties"]
+        return "watch" if "main_tasks" in item else "discover"
+    if "is_job_posting" in p:
+        return "lead" if "WebSearch" in tools else "extract"
+    if "apply_channel" in p:
+        return "verify"
+    if "score" in p:
+        return "score"
+    if "core_skills" in p:
+        return "profile"
+    return "unknown"
+
+
+def ref_in(text: str):
+    m = re.search(r"JOBREF:([a-z]{2}-[a-z]\d+)", text)
+    return S.BY_REF.get(m.group(1)) if m else None
+
+
+def due_out(j):
+    d = j.get("due")
+    if d == "weird":
+        return "2026.12.31 (금) 23:59"  # 스키마(YYYY-MM-DD)를 어긴 모델 출력
+    return S.day(d) if isinstance(d, int) else ""
+
+
+def extraction(j, lang, verbatim_rule: bool, url=None):
+    pos = j["position"] if verbatim_rule else f"{j['position']} (페이지 기준 직책명)"
+    company = j["company"] if verbatim_rule else f"{j['company']} (공식 명칭)"
+    return {"is_job_posting": True, "company": company, "position": pos, "url": url or S.careers_url(j["ref"]),
+            "status": "open", "due": due_out(j), "location": S.LOC[j["country"]][lang],
+            "years_from": 7, "years_to": -1, "employment_type": j.get("employment", "Full-time"),
+            "main_tasks": S.body(j), "requirements": "Kubernetes", "preferred": "", "apply_note": S.T[lang]["note"]}
+
+
+def fetch_ok(url: str) -> bool:
+    if not url.startswith(S.MOCK):
+        return True  # 외부 URL 은 열지 않는다 (WebFetch 결과를 시나리오로 대신)
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def answer(kind, prompt, lang, verbatim_rule):
+    if kind == "discover":
+        label = {"한국": "kr", "United States": "us", "Canada": "ca", "Australia": "au", "日本": "jp"}
+        country = next((c for k, c in label.items() if f"{k} 채용 공고" in prompt), "kr")
+        out = []
+        for j in S.jobs_for(country):
+            if j.get("discover"):
+                out.append({"url": S.public_url(j), "company": j["company"], "position": j["position"],
+                            "snippet": f"{j['position']} — JOBREF:{j['ref']}", "deadline": S.day(j["due"]) if isinstance(j["due"], int) else ""})
+        out.append({"url": "https://www.linkedin.com/jobs/search?keywords=mlops", "company": "-", "position": "list",
+                    "snippet": "", "deadline": ""})  # 목록 페이지(건너뛰어야 함)
+        return {"postings": out}
+    if kind == "extract":
+        url = re.search(r"URL: (\S+)", prompt).group(1)
+        j = next((x for x in S.JOBS if S.public_url(x) == url or S.careers_url(x["ref"]) == url), None)
+        if not j or not fetch_ok(url):
+            return {"is_job_posting": False, **{k: "" for k in ("company", "position", "url", "due", "location",
+                    "employment_type", "main_tasks", "requirements", "preferred", "apply_note")},
+                    "status": "unknown", "years_from": -1, "years_to": -1}
+        return extraction(j, lang, verbatim_rule, url)
+    if kind == "lead":
+        j = next((x for x in S.JOBS if x["kind"] == "lead" and f"'{x['company']}'" in prompt), None)
+        if not j or not j.get("lead_found"):
+            return {"is_job_posting": False, "company": "", "position": "", "url": "", "status": "unknown", "due": "",
+                    "location": "", "years_from": -1, "years_to": -1, "employment_type": "", "main_tasks": "",
+                    "requirements": "", "preferred": "", "apply_note": ""}
+        return extraction(j, lang, verbatim_rule)
+    if kind == "watch":
+        js = [x for x in S.JOBS if x.get("watch") and f"'{x['watch']}'" in prompt]
+        return {"postings": [{k: v for k, v in extraction(j, lang, verbatim_rule).items() if k != "is_job_posting"}
+                             for j in js]}
+    if kind == "score":
+        j = ref_in(prompt)
+        t = S.T[lang]
+        if not j:
+            return {"score": 10, "breakdown": dict.fromkeys(("tech_stack", "domain", "level", "growth", "preferences"), 10),
+                    "reasons": ["unknown posting"], "concern": "-", "summary": "", "deal_breaker": "", "must_have_missing": []}
+        reasons = [t["r1"], t["r2"]]
+        if j.get("injection"):  # 최악의 경우: 모델이 주입 문구 일부를 그대로 옮긴 출력
+            reasons.append("<img src=x onerror=alert(1)> [click](javascript:alert(1)) <b>bold</b> & <script>")
+        return {"score": j["score"], "breakdown": dict.fromkeys(("tech_stack", "domain", "level", "growth", "preferences"), j["score"]),
+                "reasons": reasons, "concern": t["concern"], "summary": t["summary"], "deal_breaker": "", "must_have_missing": []}
+    if kind == "verify":
+        j = ref_in(prompt)
+        v = (j or {}).get("verify") or {"status": "open", "deadline": ""}
+        dl = v.get("deadline", "")
+        return {"apply_channel": "company_site", "company_posting_url": S.careers_url(j["ref"]) if j else "",
+                "found_on_company_site": True, "status": v["status"],
+                "deadline": S.day(dl) if isinstance(dl, int) else dl,
+                "mismatches": [S.T[lang]["mismatch"]] if v.get("mismatch") else [],
+                "note": S.T[lang]["note"]}
+    if kind == "profile":
+        return dict(S.PROFILE)
+    return {}
+
+
+def main():
+    prompt = sys.stdin.read()
+    schema = json.loads(arg("--json-schema", "{}"))
+    tools = arg("--tools", "")
+    kind = kind_of(schema, tools)
+    m = LANG_RE.search(prompt)
+    lang = LANG_OF[m.group(1)] if m else "ko"
+    verbatim_rule = "괄호 주석을 붙이지 않는다" in prompt
+    j = ref_in(prompt)
+    faults = dict(x.split("=", 1) for x in os.environ.get("FAKE_CLAUDE_FAULTS", "").split(",") if "=" in x)
+    fault = ((j or {}).get("fault") or {}).get(kind) or faults.get(kind)
+    log = os.environ.get("FAKE_CLAUDE_LOG")
+    if log:
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "kind": kind, "lang": lang,
+                                "ref": (j or {}).get("ref"), "fault": fault, "prompt": prompt,
+                                "env_secret_keys": [k for k in ("SMTP_PASSWORD", "SARAMIN_API_KEY", "TELEGRAM_BOT_TOKEN")
+                                                    if os.environ.get(k)]}, ensure_ascii=False) + "\n")
+    if fault == "timeout":
+        time.sleep(600)
+    if fault == "exit1":
+        sys.stderr.write("Error: simulated CLI failure\n")
+        sys.exit(1)
+    if fault == "empty":
+        return
+    data = answer(kind, prompt, lang, verbatim_rule)
+    out = {"type": "result", "subtype": "success", "is_error": fault == "is_error", "duration_ms": 12,
+           "num_turns": 1, "result": "simulated error" if fault == "is_error" else "", "total_cost_usd": 0.0123,
+           "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": data}
+    if fault == "no_struct":
+        out.pop("structured_output")
+        out["result"] = "Here is the JSON:\n" + json.dumps(data, ensure_ascii=False)
+    s = json.dumps(out, ensure_ascii=False)
+    if fault == "broken_json":
+        s = s.replace('"structured_output": {', '"structured_output": {,,', 1)
+    elif fault == "truncated":
+        s = s[: len(s) // 2]
+    sys.stdout.write(s)
+
+
+if __name__ == "__main__":
+    main()

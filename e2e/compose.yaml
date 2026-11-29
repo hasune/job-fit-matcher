@@ -1,0 +1,67 @@
+# E2E 검사 환경 — 외부 인터넷 차단(내부 네트워크), 가상 데이터만.
+#   make e2e      : 전체 실행 (가짜 Claude)
+#   make e2e-ui   : Mailpit 웹 UI 만 띄우기 → http://localhost:8025
+name: jobfit-e2e
+
+networks:
+  e2e:
+    internal: true   # 러너·목 서버는 바깥으로 못 나감 → 실제 사이트 호출이 있으면 실패로 드러남
+  ui: {}
+
+volumes:
+  certs: {}
+
+services:
+  certs:
+    build: { context: ., dockerfile: Dockerfile }
+    image: jobfit-e2e-runner
+    network_mode: none
+    volumes: [certs:/certs]
+    command: >
+      sh -c "test -f /certs/cert.pem || (openssl req -x509 -newkey rsa:2048 -nodes -days 30
+      -keyout /certs/key.pem -out /certs/cert.pem -subj /CN=mailpit
+      -addext subjectAltName=DNS:mailpit && chmod 644 /certs/*.pem)"
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    depends_on: { certs: { condition: service_completed_successfully } }
+    networks: [e2e, ui]
+    ports: ["8025:8025"]
+    volumes: [certs:/certs:ro]
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_TLS_CERT: /certs/cert.pem
+      MP_SMTP_TLS_KEY: /certs/key.pem
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_MAX_MESSAGES: "2000"
+
+  mock:
+    image: jobfit-e2e-runner
+    depends_on: { certs: { condition: service_completed_successfully } }
+    networks: [e2e]
+    volumes: [./:/e2e:ro]
+    environment: { TZ: Asia/Seoul, E2E_MOCK: "http://mock:8080" }
+    command: python3 /e2e/mock/server.py 8080
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8080/_health')"]
+      interval: 2s
+      retries: 20
+
+  runner:
+    image: jobfit-e2e-runner
+    depends_on:
+      mock: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    networks: [e2e]
+    volumes:
+      - ../:/repo:ro
+      - ./artifacts:/artifacts
+      - certs:/certs:ro
+    environment:
+      TZ: Asia/Seoul
+      PYTHONPATH: /repo/src:/repo/e2e
+      E2E_MOCK: http://mock:8080
+      E2E_MAILPIT: http://mailpit:8025
+      E2E_ARTIFACTS: /artifacts
+      SSL_CERT_FILE: /certs/cert.pem
+    command: python3 -m pytest -c /repo/e2e/pytest.ini /repo/e2e/tests -p no:cacheprovider ${E2E_PYTEST_ARGS:-}

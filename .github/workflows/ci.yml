@@ -20,3 +20,17 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync
       - run: uv run pytest -q
+
+  e2e:
+    # Docker E2E: 가짜 Claude · 목 서버 · Mailpit (진짜 API 호출·외부 네트워크 없음)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: make e2e
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: e2e/artifacts/
+          retention-days: 7
