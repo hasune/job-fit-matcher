@@ -31,14 +31,12 @@ Run `uv run jobfit doctor`. If `uv` is missing, point to https://docs.astral.sh/
 - Summarize `profile.yaml` (years, level, core skills, stack, domains, leadership, direction, search keywords) and ask what's wrong. Apply fixes directly to `profile.yaml`. If the documents were written for one specific application, generalize `desired_direction`.
 
 ### 4. Preferences interview → `preferences.yaml`
-Ask a few at a time and write it in the format of `preferences.example.yaml` (Korean example: `examples/preferences.ko.yaml`):
-- **Countries** to search (any of: Korea `kr`, United States `us`, Canada `ca`, Australia `au`, Japan `jp`) and, per country, locations / remote.
-- **Briefing language** (`language`: `ko`, `en`, `ja`).
-- **Visa**: do they need sponsorship for jobs abroad? (`visa_sponsorship`)
-- Direction (roles they want), search keywords (default from the profile; per-country keywords in the local language are welcome).
-- Company size, minimum salary (Korea: `salary_min_manwon` hard filter; elsewhere `salary_min` soft), employment type, seniority range (`years`), excluded keywords / companies, how many recent days.
-- **Companies to watch** (`watch_companies`): checked on every run. For US/CA/AU companies, try to find their ATS board — `greenhouse:<board>`, `lever:<site>`, or `ashby:<board>` — so the official public API is used instead of an AI browse.
-- **Notification channels** (`notify.channels`, any of `email`, `slack`, `discord`, `telegram`) and **times** (`notify.times`, several per day allowed). First run of the day = full briefing; later runs = only new matches.
+Follow **[interview.md](interview.md)** — a structured, adaptive interview:
+**A. career stage** (student, new grad, junior, mid, senior, lead, executive, career changer, returning) →
+**B. core** (direction, IC/manager track, top-3 priorities, must-haves, deal-breakers, industries, tech) →
+**C. the one stage module that applies** → **D. a module per chosen country** (KR 정규직·포괄임금·병역특례·공채, JP 新卒/中途·日本語レベル·在留資格·転勤, US work authorization·base vs total comp·level, CA work permit·French, AU work rights·day rate) →
+**E. logistics** (countries/locations, briefing language, channels, times, companies to watch — find ATS boards for US/CA/AU).
+Ask 2–3 questions per turn, infer from the profile first, offer defaults, skip what doesn't apply, then read back a short summary and confirm. Templates: `preferences.example.yaml` (global), `examples/preferences.ko.yaml` (Korea, senior), `examples/preferences.newgrad.ko.yaml` (Korea, new grad).
 
 ### 5. Source & channel setup
 - Web search (`sites.websearch`) needs nothing. Korea extras: Saramin official API (`SARAMIN_API_KEY` from https://oapi.saramin.co.kr), Wanted links in `inputs/wanted_urls.txt`.

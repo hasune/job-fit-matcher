@@ -4,6 +4,17 @@
 language: ko                        # 알림 언어: ko | en | ja
 countries: [kr]                     # kr, us, ca, au, jp (여러 개 가능)
 
+# ---- 나는 누구이고 무엇이 중요한가 (인터뷰 가이드: .claude/skills/job-fit-matcher/interview.md) ----
+career_stage: senior                # student | new_grad | junior | mid | senior | lead | executive | career_changer | returning
+search_mode: active                 # active(지금 지원 중) | passive(정말 좋은 기회만 → FIT_THRESHOLD 80 이상 권장)
+role_track: either                  # ic | manager | either
+target_level: 리드·아키텍트
+priorities: [성장, 보상, 워라밸]       # 상위 3개, 순서대로
+must_have: ["쿠버네티스 기반 플랫폼 업무"]
+deal_breakers: ["포괄임금제", "주 6일 근무"]
+industries: { prefer: [제조 AI, 핀테크], avoid: [게임] }
+tech: { want: [Kubernetes, Java], avoid: [] }
+
 # ---- 사용할 사이트 (하나 이상) ----
 sites:
   saramin: true        # .env 에 SARAMIN_API_KEY 필요 (공식 오픈 API)

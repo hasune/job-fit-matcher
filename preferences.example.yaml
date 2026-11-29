@@ -15,6 +15,18 @@ countries:                          # any of: kr, us, ca, au, jp
   # jp: { locations: ["東京", "フルリモート"], keywords: [MLOps, プラットフォームエンジニア] }
 visa_sponsorship: true              # you need visa sponsorship for jobs abroad
 
+# ---- Who you are & what matters (see .claude/skills/job-fit-matcher/interview.md) ----
+career_stage: senior                # student | new_grad | junior | mid | senior | lead | executive | career_changer | returning
+search_mode: active                 # active | passive (passive → consider FIT_THRESHOLD=80+)
+role_track: either                  # ic | manager | either
+target_level: Staff                 # e.g. Senior / Staff / Principal
+priorities: [growth, compensation, remote flexibility]   # top 3, in order
+must_have: ["Kubernetes-based platform work"]
+deal_breakers: ["weekly on-call", "fully on-site 5 days"]
+industries: { prefer: [fintech, developer tools], avoid: [gambling] }
+tech: { want: [Kubernetes, Go], avoid: [] }
+work_authorization: needs_sponsorship   # citizen | permanent_resident | visa_holder:<type> | needs_sponsorship
+
 sites:
   websearch: true                   # no key needed: search engines → company careers pages, ATS, leads
   # Korea only:

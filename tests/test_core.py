@@ -220,3 +220,23 @@ def test_unknown_employment_type_passes():
         assert reject_reason(Job("company", "1", "A", "B", "u", employment_type=et), {"employment_types": ["regular"]}) is None
     assert reject_reason(Job("company", "1", "A", "B", "u", employment_type="Contract"),
                          {"employment_types": ["regular"]}) is not None
+
+
+def test_stage_weights_and_deal_breaker_cap(monkeypatch):
+    from jobfit import scoring
+    assert all(sum(w) == 100 for w in scoring.STAGE_WEIGHTS.values())
+    assert "new_grad" in scoring.rubric("new_grad") and "35%" in scoring.rubric("new_grad")
+    fake = {"score": 88, "breakdown": {}, "reasons": ["r"], "concern": "c", "summary": "s",
+            "deal_breaker": "포괄임금제", "must_have_missing": []}
+    monkeypatch.setattr(scoring, "ask_json", lambda *a, **k: dict(fake))
+    out = scoring.score_job(Job("wanted", "1", "A", "B", "u"), {}, {"deal_breakers": ["포괄임금제"]},
+                            model="x", claude_bin="x")
+    assert out["score"] == 40 and out["concern"].startswith("포괄임금제")
+
+
+def test_example_preferences_load():
+    import yaml
+    from jobfit.countries import country_codes
+    for p in ("preferences.example.yaml", "examples/preferences.ko.yaml", "examples/preferences.newgrad.ko.yaml"):
+        d = yaml.safe_load(open(p, encoding="utf-8"))
+        assert country_codes(d) and d.get("career_stage")

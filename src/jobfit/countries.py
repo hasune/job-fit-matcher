@@ -89,3 +89,34 @@ def country_cfg(prefs: dict, code: str) -> dict:
         "salary_min": own.get("salary_min"),
         "watch_companies": own.get("watch_companies") or [],
     }
+
+
+STAGE_SEARCH = {
+    "student": "인턴십·신입(학생 지원 가능) 공고 위주 — KR 인턴/채용연계형 인턴, JP インターン·新卒, US internship / early career",
+    "new_grad": "신입·주니어 공고 위주 — KR 신입 공채·신입 수시, JP 新卒/第二新卒, US new grad / early career / entry level. 경력 3년 이상 요구 공고는 제외",
+    "junior": "주니어~미드 레벨(경력 0~4년) 공고 위주",
+    "mid": "미드~시니어 레벨(경력 3~8년) 공고 위주",
+    "senior": "시니어 이상 IC 레벨(Senior/Staff/Principal, 책임·수석, シニア/リード) 공고 위주. 주니어·신입 공고 제외",
+    "lead": "테크 리드·팀장·엔지니어링 매니저 공고 위주 (Tech Lead, Engineering Manager, 팀장, マネージャー)",
+    "executive": "헤드·디렉터·VP·C레벨 공고 위주 (Head of, Director, VP, CTO, 본부장, 部長/執行役員)",
+    "career_changer": "경력 전환자가 지원 가능한 공고(신입·주니어·교육 프로그램, 전이 가능한 역량 우대) 위주",
+    "returning": "경력 복귀 프로그램(returnship), 유연 근무, 경력 공백 수용 공고 위주",
+}
+
+
+def stage_search_hint(prefs: dict) -> str:
+    """검색·감시 프롬프트에 넣을 커리어 단계·레벨·트랙·제외 조건 한 덩어리."""
+    lines = []
+    st = prefs.get("career_stage")
+    if st in STAGE_SEARCH:
+        lines.append(f"- 커리어 단계: {STAGE_SEARCH[st]}")
+    if prefs.get("target_level"):
+        lines.append(f"- 목표 레벨: {prefs['target_level']}")
+    if prefs.get("role_track") in ("ic", "manager"):
+        lines.append(f"- 역할 트랙: {'개인 기여자(IC)' if prefs['role_track'] == 'ic' else '매니저'} 위주")
+    ind = prefs.get("industries") or {}
+    if ind.get("avoid"):
+        lines.append(f"- 피할 산업: {', '.join(ind['avoid'])}")
+    if prefs.get("deal_breakers"):
+        lines.append(f"- 다음에 해당하면 제외: {', '.join(map(str, prefs['deal_breakers']))}")
+    return "\n".join(lines) + ("\n" if lines else "")

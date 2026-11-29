@@ -1,0 +1,35 @@
+# 신입(졸업 예정·졸업 1년 이내) 한국 구직자 예시. preferences.yaml 로 복사해 수정하세요.
+language: ko
+countries: [kr]
+
+career_stage: new_grad
+graduation: 2027-02
+search_mode: active
+priorities: [성장, 교육·멘토링, 안정성]
+must_have: ["신입 지원 가능"]
+deal_breakers: ["경력 3년 이상 필수", "포괄임금제"]
+industries: { prefer: [IT 서비스, 핀테크], avoid: [] }
+tech: { want: [Java, Spring, React], avoid: [] }
+entry_programs: true                # 공채·신입 교육 프로그램 선호
+military_service: 완료              # 완료 | 면제 | 대상(병역특례 관심) — 해당 없으면 지우기
+
+sites:
+  websearch: true
+  # saramin: true                   # SARAMIN_API_KEY 필요
+
+notify:
+  channels: [email]
+  times: ["08:00", "19:00"]
+
+keywords: [신입 백엔드, 신입 개발자, 주니어 백엔드, 신입 공채 IT]
+recent_days: 7
+locations: [seoul, gyeonggi]
+employment_types: [regular, intern, contract_to_regular]
+years: { min: 0, max: 2 }
+salary_min_manwon: 3600
+exclude_keywords: [경력 5년, 시니어, 팀장]   # 신입·인턴은 제외하지 않는다
+exclude_companies: []
+company_size: [대기업, 중견기업, 스타트업]
+remote: any
+direction: |
+  백엔드 개발자로 첫 커리어 시작. 체계적인 온보딩과 코드 리뷰 문화가 있는 팀 선호.

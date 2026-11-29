@@ -21,7 +21,7 @@ from ..claude import ClaudeError, ask_json
 from .base import AdapterError, Job
 from .wanted import WantedAdapter
 
-from ..countries import COUNTRIES, FETCHABLE_PLATFORMS, LEAD_DOMAINS
+from ..countries import COUNTRIES, FETCHABLE_PLATFORMS, LEAD_DOMAINS, stage_search_hint
 from . import ats
 
 DISCOVER_SCHEMA = {
@@ -160,7 +160,7 @@ class WebSearchAdapter:
             f"- 키워드: {', '.join(self.keywords)}\n"
             f"- 희망 방향: {(p.get('direction') or '').strip()}\n"
             f"- 지역: {', '.join(map(str, locs)) or '제한 없음'} / 기업 규모 선호: {', '.join(p.get('company_size') or [])}\n"
-            f"{visa}"
+            f"{visa}{stage_search_hint(p)}"
             f"- 최근 {p.get('recent_days', 7)}일 안팎에 올라왔거나 현재 진행 중인 공고 우선\n\n"
             f"검색할 출처 예: {c['sources']}.\n"
             "검색 결과 페이지(SERP)에 보이는 정보만 쓰고, 채용 플랫폼 페이지는 열지 않는다.\n"

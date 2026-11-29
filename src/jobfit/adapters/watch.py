@@ -9,7 +9,7 @@ from ..messages import m
 
 from ..claude import ClaudeError, ask_json
 from .base import Job
-from ..countries import COUNTRIES
+from ..countries import COUNTRIES, stage_search_hint
 from . import ats
 from .base import AdapterError
 from .websearch import EXTRACT_PROPS, NO_PLATFORM, SYSTEM, classify, job_from_extract
@@ -43,6 +43,7 @@ class WatchAdapter:
             f"'{c['name']}' 의 공식 채용 페이지에서 현재 진행 중인 공고 중 아래 조건에 맞는 것을 최대 5건 찾아 정리하라.\n"
             f"{hint}- 키워드: {', '.join(self.keywords)}\n"
             f"- 희망 방향: {(self.prefs.get('direction') or '').strip()}\n"
+            f"{stage_search_hint(self.prefs)}"
             f"공식 채용 페이지는 회사 자체 careers/recruit 사이트나 회사가 쓰는 ATS({COUNTRIES[self.country]['ats_hint']})다. "
             "조건에 맞는 공고가 없으면 postings 는 빈 배열. 각 공고의 url 은 공고 상세 페이지 URL."
         )
