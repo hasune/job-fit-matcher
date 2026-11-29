@@ -213,3 +213,10 @@ def test_messages_complete_in_all_languages():
         assert set(row) == {"ko", "en", "ja"}, key
     for lang in ("ko", "ja"):
         assert set(T[lang]) == set(T["en"]), lang
+
+
+def test_unknown_employment_type_passes():
+    for et in ("명시 없음", "not specified", "不明", "Full-time"):
+        assert reject_reason(Job("company", "1", "A", "B", "u", employment_type=et), {"employment_types": ["regular"]}) is None
+    assert reject_reason(Job("company", "1", "A", "B", "u", employment_type="Contract"),
+                         {"employment_types": ["regular"]}) is not None

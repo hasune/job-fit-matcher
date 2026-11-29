@@ -46,8 +46,11 @@ def reject_reason(job: Job, prefs: dict) -> str | None:
     # 하드 필터에 쓰지 않는다. 레벨 판단은 본문을 읽는 Claude 평가에 맡긴다.
     types = prefs.get("employment_types") or []
     if types and job.employment_type:
-        names = [a for t in types for a in EMPLOYMENT_ALIASES.get(t, [t])]
-        if not any(n.lower() in hay for n in names):
+        # 다른 근무형태로 '명시된' 경우만 제외. 미기재·불명("명시 없음", "not specified")은 통과.
+        wanted = [a.lower() for t in types for a in EMPLOYMENT_ALIASES.get(t, [t])]
+        others = [a.lower() for t, al in EMPLOYMENT_ALIASES.items() if t not in types for a in al]
+        et = job.employment_type.lower()
+        if not any(n in et for n in wanted) and any(n in et for n in others):
             return m("r_employment", t=job.employment_type)
     smin = prefs.get("salary_min_manwon")
     floor = salary_floor_manwon(job.sections.get("연봉", ""))
