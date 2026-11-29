@@ -167,7 +167,13 @@ Details per site (Korean): [README.ko.md](README.ko.md#사이트-이용-정책-2
 - [x] Korea, US, Canada, Australia, Japan · English, Korean, Japanese
 - [ ] Official aggregator APIs with free keys (e.g. Adzuna)
 - [x] Localized CLI messages (en / ko / ja)
+- [x] Merge duplicate postings across sources · Docker E2E test suite
 - [ ] Learn from your feedback on past matches
+
+**Optional MCP integrations** (opt-in — everything keeps working without them; [design notes](docs/DESIGN.md#mcp-연계-로드맵-설계-메모))
+1. [ ] **Gmail MCP** — send the briefing through your Gmail connection (no SMTP / app password)
+2. [ ] **Google Calendar MCP** — add deadlines of jobs you star to your calendar
+3. [ ] **Notion / Google Sheets MCP** — track applications (interested → applied → interview → result)
 
 ## 🤝 Contributing
 Bug reports, ideas, new country packs, sources and channels are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md), especially the **no-bypass collection rules**.
