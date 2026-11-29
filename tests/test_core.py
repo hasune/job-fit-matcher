@@ -108,7 +108,7 @@ def test_launchd_plist(tmp_path):
     from jobfit.schedule import parse_times
     d = plistlib.loads(build_plist(tmp_path, parse_times(["18:30", "08:00"])))
     assert d["StartCalendarInterval"] == [{"Hour": 8, "Minute": 0}, {"Hour": 18, "Minute": 30}]
-    assert "uv run jobfit run" in d["ProgramArguments"][-1]
+    assert d["ProgramArguments"][-1].endswith(" run jobfit run")  # uv 절대 경로 (Windows는 uv.EXE)
 
 
 def test_websearch_classify():
