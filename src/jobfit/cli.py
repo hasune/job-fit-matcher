@@ -85,6 +85,9 @@ def main(argv=None):
         st = channel_status(settings)
         for ch in selected_channels(prefs):
             checks.append((f"알림 채널 {ch}", st[ch]))
+        from .countries import country_codes
+        from .notify.i18n import LANG_NAMES, norm_lang
+        checks.append((f"국가 {', '.join(country_codes(prefs))} · 알림 언어 {LANG_NAMES[norm_lang(prefs.get('language'))]}", True))
         times = ((prefs.get("notify") or {}).get("times")) or ["08:00"]
         checks.append((f"알림 시각 {', '.join(times)}", True))
         if (prefs.get("sites") or {}).get("saramin"):

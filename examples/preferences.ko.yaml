@@ -1,0 +1,43 @@
+# 한국 구직자용 예시. 리포 루트의 preferences.yaml 로 복사해 수정하세요 (gitignore 대상).
+# 스킬을 쓰면 첫 실행 때 인터뷰로 이 파일을 대신 만들어 줍니다.
+
+language: ko                        # 알림 언어: ko | en | ja
+countries: [kr]                     # kr, us, ca, au, jp (여러 개 가능)
+
+# ---- 사용할 사이트 (하나 이상) ----
+sites:
+  saramin: true        # .env 에 SARAMIN_API_KEY 필요 (공식 오픈 API)
+  wanted: false        # inputs/wanted_urls.txt 에 공고 링크를 넣는 방식
+  websearch: true      # 키 불필요. 검색엔진으로 원티드·피플앤잡·회사 채용 사이트를 찾고,
+                       # 리멤버·인디드·링크드인·잡코리아 등은 단서로 써서 회사 공식 페이지에서 원문 확인
+
+# ---- 알림: 어디로, 언제 ----
+notify:
+  channels: [email]                 # email, slack, discord, telegram 중 원하는 만큼
+  times: ["08:00"]                  # 하루 여러 번 가능 예: ["08:00", "12:30", "18:00"]
+                                    # 첫 실행 = 전체 브리핑, 이후 = 새 추천이 있을 때만 간결하게
+                                    # 바꾼 뒤 `uv run jobfit schedule install` 로 다시 등록
+
+# ---- 관심 기업 감시 (선택) ----
+# 매 실행마다 이 회사들의 공식 채용 페이지를 직접 확인 (회사당 약 1~2분, Claude 사용량)
+watch_companies:
+  - 예시전자
+  # - { name: 예시모빌리티, careers_url: "https://careers.example.com" }
+
+# ---- 검색 ----
+keywords: [MLOps, AI 플랫폼, 쿠버네티스, 머신러닝 엔지니어]   # 비우면 profile.yaml 의 search_keywords 사용
+recent_days: 7                      # 최근 N일 내 등록 공고만
+locations: [seoul, gyeonggi]        # seoul, gyeonggi, incheon, busan ... all
+
+# ---- 희망 조건 (하드 필터: 데이터가 있으면 평가 전에 제외) ----
+employment_types: [regular]         # regular, contract, intern, freelance, contract_to_regular
+years: { min: 5, max: 15 }          # 내 연차로 지원 가능한 범위 (공고 요구 연차와 겹치면 통과)
+salary_min_manwon: 6000             # 공고가 연봉을 명시했고 이보다 낮으면 제외. 내규/면접후결정은 통과
+exclude_keywords: [인턴, 신입, 파견]
+exclude_companies: []
+
+# ---- 희망 조건 (소프트: Claude가 평가에 반영) ----
+company_size: [중견기업, 대기업]     # 스타트업, 중소기업, 중견기업, 대기업, 외국계, 공공
+remote: any                         # any | prefer | only
+direction: |
+  MLOps/AI 플랫폼 아키텍트 방향. 팀 리드 역할 희망. 순수 연구직은 제외.

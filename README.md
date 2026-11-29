@@ -56,7 +56,7 @@ Claude Code 안에서 이렇게 말하면 끝입니다.
 
 ```bash
 cp .env.example .env                          # 알림 채널 정보 (커밋되지 않음)
-cp preferences.example.yaml preferences.yaml  # 사이트·조건·채널·시각
+cp examples/preferences.ko.yaml preferences.yaml  # 국가·언어·사이트·조건·채널·시각 (영문 예시: preferences.example.yaml)
 uv run jobfit profile ~/path/to/resume/       # PDF/DOCX/MD → profile.yaml (확인 후 수정)
 uv run jobfit doctor                          # 설정 점검
 uv run jobfit preview-mail --send             # 가상 데이터로 채널 확인

@@ -81,8 +81,11 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     profile = config.load_yaml(config.PROFILE_PATH)
     if not profile:
         raise SystemExit("profile.yaml 이 없습니다. 먼저 `jobfit profile <문서 경로>` 를 실행하세요.")
-    if not (prefs.get("sites") or {}):
-        raise SystemExit("preferences.yaml 에 sites 를 하나 이상 켜 주세요 (preferences.example.yaml 참고).")
+    from .countries import country_codes
+    if not (any((prefs.get("sites") or {}).values()) or prefs.get("watch_companies")
+            or any(c != "kr" for c in country_codes(prefs))):
+        raise SystemExit("preferences.yaml: enable at least one source (sites / watch_companies) — "
+                         "see preferences.example.yaml")
 
     store = Store(config.DATA_DIR / "jobfit.db")
     times = ((prefs.get("notify") or {}).get("times")) or []
