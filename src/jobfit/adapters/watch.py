@@ -12,7 +12,7 @@ from .base import Job
 from ..countries import COUNTRIES, stage_search_hint
 from . import ats
 from .base import AdapterError
-from .websearch import EXTRACT_PROPS, NO_PLATFORM, SYSTEM, classify, job_from_extract
+from .websearch import EXTRACT_PROPS, NO_PLATFORM, SYSTEM, classify, job_from_extract, output_rule
 
 WATCH_SCHEMA = {
     "type": "object",
@@ -46,6 +46,7 @@ class WatchAdapter:
             f"{stage_search_hint(self.prefs)}"
             f"공식 채용 페이지는 회사 자체 careers/recruit 사이트나 회사가 쓰는 ATS({COUNTRIES[self.country]['ats_hint']})다. "
             "조건에 맞는 공고가 없으면 postings 는 빈 배열. 각 공고의 url 은 공고 상세 페이지 URL."
+            f"{output_rule(self.prefs)}"
         )
         out = ask_json(prompt, WATCH_SCHEMA, model=self.model, claude_bin=self.claude_bin, system=SYSTEM,
                        tools=("WebSearch", "WebFetch"), max_turns=14, timeout=480, kind="watch")

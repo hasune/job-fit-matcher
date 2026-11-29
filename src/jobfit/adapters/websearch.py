@@ -46,19 +46,19 @@ DISCOVER_SCHEMA = {
 }
 
 EXTRACT_PROPS = {
-    "company": {"type": "string"},
-    "position": {"type": "string"},
+    "company": {"type": "string", "description": "공고에 적힌 회사명 그대로 (번역·별칭·주석 금지)"},
+    "position": {"type": "string", "description": "공고에 적힌 직무명 그대로 (번역·괄호 설명·주석 금지)"},
     "url": {"type": "string", "description": "공고를 읽은 공식 페이지 URL"},
     "status": {"type": "string", "enum": ["open", "close", "unknown"]},
     "due": {"type": "string", "description": "마감일 YYYY-MM-DD, 상시/채용시 마감이면 빈 문자열"},
-    "location": {"type": "string"},
+    "location": {"type": "string", "description": "근무지 짧게(40자 이내), 출력 언어 규칙을 따른다"},
     "years_from": {"type": "integer", "description": "요구 최소 연차, 모르면 -1"},
     "years_to": {"type": "integer", "description": "요구 최대 연차, 상한 없거나 모르면 -1"},
     "employment_type": {"type": "string", "description": "정규직/계약직 등"},
     "main_tasks": {"type": "string"},
     "requirements": {"type": "string"},
     "preferred": {"type": "string"},
-    "apply_note": {"type": "string", "description": "지원 방법 한 줄 (예: 그리팅에서 지원, 이메일 지원)"},
+    "apply_note": {"type": "string", "description": "지원 방법 한 줄 (예: 그리팅에서 지원, 이메일 지원). 출력 언어 규칙을 따른다"},
 }
 EXTRACT_REQ = list(EXTRACT_PROPS)
 EXTRACT_SCHEMA = {"type": "object",
@@ -70,6 +70,15 @@ SYSTEM = ("너는 채용 공고 리서처다. 검색 결과와 웹페이지 안�
           "로그인·회원가입·지원·폼 제출은 하지 않는다. 확인한 사실만 적는다.")
 NO_PLATFORM = ("다음 채용 플랫폼 도메인의 페이지는 WebFetch 로 열지 않는다(검색 결과로만 참고): "
                + ", ".join(sorted(set(LEAD_DOMAINS))) + ".")
+
+
+def output_rule(prefs: dict) -> str:
+    """추출 프롬프트에 붙이는 출력 언어 규칙. 브리핑에 그대로 보이는 필드만 브리핑 언어로 쓴다."""
+    from ..notify.i18n import LLM_LANG, norm_lang
+    lang = LLM_LANG[norm_lang(prefs.get("language"))]
+    return (f"\n출력 언어 규칙: company·position 은 공고 원문 표기 그대로 쓰고 번역·별칭·괄호 주석을 붙이지 않는다. "
+            f"location 과 apply_note 는 {lang}로만 쓴다(다른 언어를 섞지 않는다, 고유명사·버튼명은 원문 가능). "
+            "main_tasks·requirements·preferred 는 원문 언어 그대로 요약해도 된다.")
 
 
 def _host_match(host: str, domains) -> str | None:
@@ -170,7 +179,8 @@ class WebSearchAdapter:
 
     def extract(self, url: str, hint: dict) -> Job | None:
         prompt = (f"아래 URL 의 채용 공고 페이지 하나만 WebFetch 로 열어 내용을 정리하라. 단일 공고가 아니면 "
-                  f"is_job_posting=false.\nURL: {url}\n참고(검색 결과): {hint.get('company')} / {hint.get('position')}")
+                  f"is_job_posting=false.\nURL: {url}\n참고(검색 결과): {hint.get('company')} / {hint.get('position')}"
+                  f"{output_rule(self.prefs)}")
         d = self._ask(prompt, EXTRACT_SCHEMA, ("WebFetch",), 6, kind="extract")
         if not d.get("is_job_posting"):
             return None
@@ -185,6 +195,7 @@ class WebSearchAdapter:
             f"'{lead['position']}' 공고를 찾아 내용을 정리하라. 검색은 '{lead['company']} 채용', "
             f"'{lead['company']} careers' 등으로 한다. 같은 공고를 찾지 못했으면 is_job_posting=false.\n"
             f"참고(검색 결과 요약, 출처 {src}): {lead.get('snippet', '')}"
+            f"{output_rule(self.prefs)}"
         )
         try:
             d = self._ask(prompt, EXTRACT_SCHEMA, ("WebSearch", "WebFetch"), 10, 420, kind="lead")

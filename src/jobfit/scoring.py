@@ -96,7 +96,7 @@ def score_job(job: Job, profile: dict, prefs: dict, *, model: str, claude_bin: s
             "location": job.location, "years": [job.years_from, job.years_to],
             "employment_type": job.employment_type, "remote": job.remote, "country": job.country}
     out_lang = LLM_LANG[norm_lang(lang)]
-    prompt = (f"{rubric(prefs.get('career_stage', ''))}\nreasons·concern·summary·deal_breaker 는 {out_lang}로 쓴다.\n\n<candidate_profile>\n{yaml.safe_dump(prof, allow_unicode=True)}</candidate_profile>\n\n"
+    prompt = (f"{rubric(prefs.get('career_stage', ''))}\nreasons·concern·summary·deal_breaker 는 {out_lang}로만 쓴다(다른 언어를 섞지 않는다, 고유명사는 원문 가능).\n\n<candidate_profile>\n{yaml.safe_dump(prof, allow_unicode=True)}</candidate_profile>\n\n"
               f"<preferences>\n{yaml.safe_dump(soft, allow_unicode=True)}</preferences>\n\n"
               f"<job_posting site=\"{job.site}\">\n{json.dumps(meta, ensure_ascii=False)}\n\n{job.text()}\n</job_posting>")
     out = ask_json(prompt, SCORE_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM, kind="score")

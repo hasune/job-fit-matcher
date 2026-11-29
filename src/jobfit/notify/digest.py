@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date
 
 from .i18n import COUNTRY_FLAGS, fmt_date, norm_lang, t
+from .langguard import brief, generated, generated_list, is_rolling, original
 
 SITE_NAMES = {
     "ko": {"saramin": "사람인", "wanted": "원티드", "jobkorea": "잡코리아", "company": "회사 채용 사이트",
@@ -80,15 +81,36 @@ def apply_text(job, v: dict | None, lang: str = "ko") -> tuple[str, str]:
     return t(lang, "apply_unknown"), job.url
 
 
+def _verify_deadline(d: str | None, lang: str) -> str:
+    """회사 사이트 기준 마감 표기: 날짜는 언어별 형식, 상시는 언어별 라벨, 그 외는 '미기재'."""
+    d = (d or "").strip()
+    if is_rolling(d):
+        return t(lang, "rolling")
+    try:
+        return fmt_date(lang, date.fromisoformat(d[:10]))
+    except ValueError:
+        return t(lang, "v_unknown_deadline")
+
+
 def _verify_parts(v: dict | None, lang: str = "ko") -> tuple[str, str, list[str]]:
     """(제목, 상태 ok|warn|none, 세부 항목)"""
     if not v:
         return t(lang, "v_none"), "none", []
-    if v.get("mismatches"):
-        return t(lang, "v_warn"), "warn", list(v["mismatches"][:3])
+    mism = generated_list(v.get("mismatches"), lang)[:3]
+    if mism:
+        return t(lang, "v_warn"), "warn", mism
     if v.get("found_on_company_site"):
-        return t(lang, "v_ok", deadline=v.get("deadline") or t(lang, "v_unknown_deadline")), "ok", []
+        return t(lang, "v_ok", deadline=_verify_deadline(v.get("deadline"), lang)), "ok", []
     return t(lang, "v_notfound"), "none", []
+
+
+def _clean(it, lang: str) -> dict:
+    """출력 언어 가드를 거친 표시용 필드 (원문 필드는 주석만 제거, 생성 필드는 다른 언어면 제외)."""
+    j, s, v = it["job"], it["score"], it.get("verify") or {}
+    return {"company": original(j.company, lang), "position": original(j.position, lang),
+            "location": original(j.location, lang),
+            "reasons": generated_list(s.get("reasons"), lang), "concern": generated(s.get("concern", ""), lang),
+            "summary": generated(s.get("summary", ""), lang), "note": generated(v.get("note", ""), lang)}
 
 
 def _card_text(it, lang: str) -> list[str]:
@@ -99,15 +121,16 @@ def _card_text(it, lang: str) -> list[str]:
         vt += ": " + " / ".join(vitems)
     tag = f" ({t(lang, 'reminder')})" if it.get("reminder") else ""
     flag = COUNTRY_FLAGS.get(getattr(j, "country", ""), "")
-    out = [f"[{dday(it['due'], lang)}] [{s['score']}{t(lang, 'points')}] {flag} {j.company} — {j.position}{tag}".replace("  ", " "),
+    c = _clean(it, lang)
+    out = [f"[{dday(it['due'], lang)}] [{s['score']}{t(lang, 'points')}] {flag} {c['company']} — {c['position']}{tag}".replace("  ", " "),
            f"  {t(lang, 'label_due')}: {due_text(it['due'], lang)}",
-           *[f"  • {t(lang, 'label_fit')}: {r}" for r in s.get("reasons", [])],
-           f"  • {t(lang, 'concern')}: {s.get('concern', '')}"]
-    if s.get("summary"):
-        out.append(f"  • {t(lang, 'summary')}: {s['summary']}")
+           *[f"  • {t(lang, 'label_fit')}: {r}" for r in c["reasons"]],
+           f"  • {t(lang, 'concern')}: {c['concern']}"]
+    if c["summary"]:
+        out.append(f"  • {t(lang, 'summary')}: {c['summary']}")
     out += [f"  • {t(lang, 'label_apply')}: {ap} → {link}", f"  • {t(lang, 'label_check')}: {vt}"]
-    if v and v.get("note"):
-        out.append(f"  • {t(lang, 'note')}: {v['note']}")
+    if c["note"]:
+        out.append(f"  • {t(lang, 'note')}: {c['note']}")
     if link != j.url:
         out.append(f"  • {t(lang, 'platform_original')}: {j.url}")
     return out + [""]
@@ -118,12 +141,13 @@ def _card_data(it, lang: str) -> dict:
     label, link = apply_text(j, v, lang)
     vt, vs, vitems = _verify_parts(v, lang)
     flag = COUNTRY_FLAGS.get(getattr(j, "country", ""), "")
+    c = _clean(it, lang)
     return {
         "dday": dday(it["due"], lang), "days": days_left(it["due"]), "score": s["score"],
-        "company": j.company, "position": j.position, "reminder": bool(it.get("reminder")), "flag": flag,
-        "meta": [_due_short(it["due"], lang), j.location, site_name(lang, j.site)],
-        "reasons": s.get("reasons", []), "concern": s.get("concern", ""), "summary": s.get("summary", ""),
-        "verify_title": vt, "verify_state": vs, "verify_items": vitems, "note": (v or {}).get("note", ""),
+        "company": c["company"], "position": c["position"], "reminder": bool(it.get("reminder")), "flag": flag,
+        "meta": [_due_short(it["due"], lang), c["location"], site_name(lang, j.site)],
+        "reasons": c["reasons"], "concern": c["concern"], "summary": c["summary"],
+        "verify_title": vt, "verify_state": vs, "verify_items": vitems, "note": c["note"],
         "apply_label": label, "apply_url": link, "platform_url": j.url if link != j.url else "",
     }
 
@@ -159,7 +183,7 @@ def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
     if failures:
         subject += t(lang, "subject_fail", n=len(failures))
 
-    footer_items = [(t(lang, "dropped", company=d["job"].company, position=d["job"].position, reason=d["reason"]), False)
+    footer_items = [(t(lang, "dropped", company=original(d["job"].company, lang), position=original(d["job"].position, lang), reason=d["reason"]), False)
                     for d in dropped]
     footer_items += [(t(lang, "failed", msg=f), True) for f in failures]
     foot = t(lang, "foot", fetched=stats.get("fetched", 0), filtered=stats.get("filtered", 0),
@@ -181,7 +205,7 @@ def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
         "tiles": [(len(hits), t(lang, "tile_hits"), "blue"), (len(urgent), t(lang, "tile_urgent"), "red"),
                   (len(rolling), t(lang, "tile_rolling"), "gray")],
         "overview": [{"dday": dday(it["due"], lang), "days": days_left(it["due"]), "score": it["score"]["score"],
-                      "company": it["job"].company, "position": it["job"].position,
+                      "company": brief(original(it["job"].company, lang)), "position": original(it["job"].position, lang),
                       "flag": COUNTRY_FLAGS.get(getattr(it["job"], "country", ""), ""),
                       "reminder": bool(it.get("reminder")), "where": _where(it, lang)} for it in ordered],
         "sections": [(ti, c, [_card_data(it, lang) for it in items]) for ti, c, items in sections],

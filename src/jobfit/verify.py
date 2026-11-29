@@ -18,7 +18,7 @@ VERIFY_SCHEMA = {
         "company_posting_url": {"type": "string", "description": "회사 채용 사이트의 해당 공고 URL, 못 찾으면 빈 문자열"},
         "found_on_company_site": {"type": "boolean"},
         "status": {"type": "string", "enum": ["open", "closed", "unknown"]},
-        "deadline": {"type": "string", "description": "회사 사이트 기준 마감일 YYYY-MM-DD, 상시면 '상시', 모르면 빈 문자열"},
+        "deadline": {"type": "string", "description": "회사 사이트 기준 마감일 YYYY-MM-DD, 상시·채용시 마감이면 'rolling', 모르면 빈 문자열"},
         "mismatches": {"type": "array", "items": {"type": "string"},
                        "maxItems": 3,
                        "description": "지원 판단에 중요한 차이만 최대 3개, 각 70자 이내 (마감일·진행 여부·연차·근무지 우선). 없으면 빈 배열"},
@@ -40,7 +40,7 @@ def verify_job(job: Job, *, model: str, claude_bin: str, lang: str = "ko") -> di
     from .notify.i18n import LLM_LANG, norm_lang
     platform = {
         "site": job.site, "platform_url": job.url, "company": job.company, "position": job.position,
-        "platform_deadline": job.due or "상시/채용시 마감", "location": job.location,
+        "platform_deadline": job.due or "rolling", "location": job.location,
         "known_apply_url": job.apply_url or None,
     }
     prompt = (
@@ -49,7 +49,7 @@ def verify_job(job: Job, *, model: str, claude_bin: str, lang: str = "ko") -> di
         "공식 채용 사이트를 찾고, 같은 포지션 공고를 찾는다.\n"
         "2) 진행 여부, 마감일, 직무명·주요 자격요건·근무지가 플랫폼 정보와 일치하는지 본다.\n"
         "3) 지원을 플랫폼에서 하는지, 회사 사이트에서 하는지(apply_channel) 판단한다.\n"
-        f"mismatches 와 note 는 {LLM_LANG[norm_lang(lang)]}로 쓴다.\n\n"
+        f"mismatches 와 note 는 {LLM_LANG[norm_lang(lang)]}로만 쓴다(다른 언어를 섞지 않는다, 고유명사·버튼명은 원문 가능).\n\n"
         f"<platform_posting>\n{json.dumps(platform, ensure_ascii=False, indent=1)}\n\n{job.text(2500)}\n</platform_posting>"
     )
     return ask_json(prompt, VERIFY_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM,

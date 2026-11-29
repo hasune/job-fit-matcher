@@ -77,6 +77,19 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
     return adapters, problems
 
 
+def _lead_note(url: str, lang: str) -> str:
+    """검색 단서 공고의 안내 문구(출력 언어). 플랫폼 이름이 다른 언어면 도메인으로 표기."""
+    from urllib.parse import urlparse
+
+    from .adapters.websearch import platform_name
+    from .notify.i18n import t
+    from .notify.langguard import foreign
+    src = platform_name(url)
+    if foreign(src, lang):
+        src = urlparse(url).netloc.removeprefix("www.")
+    return t(lang, "lead_note", src=src)
+
+
 def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     settings = config.load_settings()
     prefs = config.load_yaml(config.PREFS_PATH)
@@ -171,11 +184,11 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             # 단서 확인 단계에서 이미 회사 공식 페이지를 찾아봤고 못 찾은 공고
             v = {"apply_channel": "platform", "company_posting_url": "", "found_on_company_site": False,
                  "status": "unknown", "deadline": "", "mismatches": [],
-                 "note": j.sections.get("참고", "")}
+                 "note": _lead_note(j.url, lang)}
         if v is None and j.site in ("company", "greenhouse", "lever", "ashby"):
             # 이미 회사 채용 페이지에서 직접 읽은 공고 → 별도 교차 확인 불필요
             v = {"apply_channel": "company_site", "company_posting_url": j.url, "found_on_company_site": True,
-                 "status": "open" if j.status != "close" else "closed", "deadline": j.due or "상시",
+                 "status": "open" if j.status != "close" else "closed", "deadline": j.due or "rolling",
                  "mismatches": [], "note": j.sections.get("지원 방법", "")}
         if v is None and settings.verify and i < settings.max_verify:
             log(m("verifying", company=j.company, position=j.position))
