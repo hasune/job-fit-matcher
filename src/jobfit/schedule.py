@@ -13,14 +13,20 @@ import os
 import platform
 import plistlib
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
 LABEL = "com.jobfit.daily"
 
 
+def _uv() -> str:
+    # 스케줄러 환경에는 사용자 셸 PATH(.zshrc 등)가 없으므로 절대 경로를 쓴다
+    return shutil.which("uv") or "uv"
+
+
 def _cmd(root: Path) -> str:
-    return f"cd {shlex.quote(str(root))} && uv run jobfit run"
+    return f"cd {shlex.quote(str(root))} && {shlex.quote(_uv())} run jobfit run"
 
 
 def plist_path() -> Path:
@@ -50,7 +56,9 @@ def build_plist(root: Path, times: list[tuple[int, int]]) -> bytes:
         "StartCalendarInterval": [{"Hour": h, "Minute": m} for h, m in times],
         "StandardOutPath": str(logs / "daily.log"),
         "StandardErrorPath": str(logs / "daily.err.log"),
-        "EnvironmentVariables": {"JOBFIT_HOME": str(root)},
+        # 등록 시점의 PATH 를 그대로 넣어 uv·claude 를 찾게 한다 (launchd 는 셸 설정을 읽지 않음)
+        "EnvironmentVariables": {"JOBFIT_HOME": str(root), "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                                 "LANG": os.environ.get("LANG", "ko_KR.UTF-8")},
         "RunAtLoad": False,
     })
 
@@ -69,7 +77,8 @@ def install(root: Path, times: list[tuple[int, int]]) -> str:
             raise RuntimeError(f"launchctl load 실패: {r.stderr.strip()}")
         return f"등록 완료: 매일 {_fmt(times)} ({p})\n로그: {root}/data/logs/daily.log"
     if system == "Linux":
-        lines = [f"{m} {h} * * * JOBFIT_HOME={shlex.quote(str(root))} bash -lc {shlex.quote(_cmd(root))}"
+        path = shlex.quote(os.environ.get("PATH", "/usr/bin:/bin"))
+        lines = [f"{m} {h} * * * PATH={path} JOBFIT_HOME={shlex.quote(str(root))} bash -lc {shlex.quote(_cmd(root))}"
                  f" >> {root}/data/logs/daily.log 2>&1" for h, m in times]
         return "crontab -e 로 아래 줄을 추가하세요:\n" + "\n".join(lines)
     if system == "Windows":
