@@ -4,6 +4,8 @@ from __future__ import annotations
 from .messages import m, set_ui_lang
 
 import os
+import re
+from datetime import date
 
 from . import config
 from .adapters.base import AdapterError
@@ -77,6 +79,44 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
     return adapters, problems
 
 
+# 같은 공고가 여러 출처에서 나올 때 남길 쪽 (회사 원문·ATS > 원티드 > 사람인 > 기타 > 검색 단서)
+SITE_PRIORITY = {"company": 0, "greenhouse": 0, "lever": 0, "ashby": 0, "wanted": 1, "saramin": 2,
+                 "peoplenjob": 3, "lead": 9}
+_CORP = re.compile(r"\(주\)|㈜|주식회사|株式会社|\b(inc|corp|co|ltd|llc|gmbh|k\.k)\b\.?", re.I)
+
+
+def same_posting_key(job) -> str:
+    """출처가 달라도 같은 공고로 볼 키: 회사명(법인 표기 제거)+직무명, 공백·기호 무시."""
+    norm = lambda s: re.sub(r"[\W_]+", "", _CORP.sub("", s or "").lower())  # noqa: E731
+    return f"{norm(job.company)}|{norm(job.position)}"
+
+
+def dedupe(hits: list[dict]) -> tuple[list[dict], list[tuple[str, str]]]:
+    """같은 (site, job_id) 또는 같은 회사·직무 → 하나만 남긴다. 반환: (남긴 목록, 합쳐진 공고의 (site, job_id))."""
+    best: dict[str, dict] = {}
+    merged: list[tuple[str, str]] = []
+    for h in hits:
+        k = same_posting_key(h["job"])
+        cur = best.get(k)
+        if cur is None:
+            best[k] = h
+            continue
+        a, b = cur["job"], h["job"]
+        keep_new = (SITE_PRIORITY.get(b.site, 5), -h["score"]["score"]) < (SITE_PRIORITY.get(a.site, 5), -cur["score"]["score"])
+        loser = cur if keep_new else h
+        if keep_new:
+            best[k] = h
+        if (loser["job"].site, loser["job"].job_id) != (best[k]["job"].site, best[k]["job"].job_id):
+            merged.append((loser["job"].site, loser["job"].job_id))
+    return list(best.values()), merged
+
+
+def _short(msg: str, n: int = 160) -> str:
+    """브리핑에 싣는 실패 문구: 한 줄·짧게 (원시 출력·JSON 은 로그에만)."""
+    s = " ".join(str(msg).split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
 def _lead_note(url: str, lang: str) -> str:
     """검색 단서 공고의 안내 문구(출력 언어). 플랫폼 이름이 다른 언어면 도메인으로 표기."""
     from urllib.parse import urlparse
@@ -139,10 +179,12 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
             else:
                 skip = lambda jid, s=ad.site: store.skip(s, jid)  # noqa: E731
             jobs = ad.fetch(settings.max_details, skip=skip, **kw)
-        except (AdapterError, OSError) as e:
-            failures.append(f"{ad.site}: {config.redact(str(e))}")
+        except Exception as e:  # noqa: BLE001 — 소스 하나의 실패(Claude 오류·파싱·네트워크)가 브리핑 전체를 막지 않게
+            msg = str(e) if isinstance(e, (AdapterError, ClaudeError, OSError)) else f"{type(e).__name__}: {e}"
+            failures.append(f"{ad.site}: {config.redact(_short(msg))}")
             log(m("failed", msg=failures[-1]))
             continue
+        failures += [config.redact(x) for x in getattr(ad, "problems", [])]
         stats["fetched"] += len(jobs)
         for job in jobs:
             store.upsert_job(job)  # 원문 스냅샷 보관 (공고가 내려가도 로컬에 남음)
@@ -156,7 +198,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                 try:
                     sc = score_job(job, profile, prefs, model=settings.model, claude_bin=settings.claude_bin, lang=lang)
                 except ClaudeError as e:
-                    failures.append(m("f_score", site=job.site, id=job.job_id, e=e))
+                    failures.append(m("f_score", site=job.site, id=job.job_id, e=_short(str(e))))
                     continue
                 store.save_score(job.site, job.job_id, sc)
                 stats["scored"] += 1
@@ -172,6 +214,9 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                 and reject_reason(j, prefs) is None:
             hits.append({"job": j, "score": sc})
             log(m("carried", score=sc["score"], company=j.company, position=j.position))
+
+    # --- 같은 공고 합치기 (같은 실행에서 두 소스가 같은 공고를 가져온 경우 포함) ---
+    hits, merged = dedupe(hits)
 
     # --- 지원처 확인: 회사 채용 사이트 교차 검증 (임계값 이상만) ---
     hits.sort(key=lambda h: -h["score"]["score"])
@@ -197,10 +242,14 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                 store.save_verification(j.site, j.job_id, v)
                 stats["verified"] += 1
             except ClaudeError as e:
-                failures.append(m("f_verify", company=j.company, e=e))
+                failures.append(m("f_verify", company=j.company, e=_short(str(e))))
         h["verify"] = v
+        from .notify.digest import effective_due
+        due = effective_due(j, v)
         if v and v.get("status") == "closed":
             dropped.append({"job": j, "reason": m("r_closed_company")})
+        elif due and due < date.today().isoformat():
+            dropped.append({"job": j, "reason": m("r_closed")})
         else:
             kept.append(h)
     hits = kept
@@ -229,9 +278,14 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         status = "ok-silent"
     else:
         # 그날 첫 실행 = 전체 브리핑(신규가 없어도 발송), 이후 실행 = 새 추천만 간결하게
-        channel_errors = dispatch(settings, digest, channels, log=log)
+        try:
+            channel_errors = dispatch(settings, digest, channels, log=log)
+        except RuntimeError as e:  # 모든 채널 실패 → 발송 기록 없이 종료(다음 실행에서 다시 보냄)
+            store.finish_run(run_id, "failed", {**stats, "failures": failures + [config.redact(str(e))]})
+            raise SystemExit(config.redact(str(e))) from None
         failures += channel_errors
-        store.mark_sent([(h["job"].site, h["job"].job_id) for h in hits])
+        # 합쳐진 중복 공고도 보낸 것으로 기록 → 다음 날 다른 출처로 다시 오지 않게
+        store.mark_sent([(h["job"].site, h["job"].job_id) for h in hits] + merged)
         status = "ok"
     stats["usage"] = {"minutes": round((_time.monotonic() - t_start) / 60, 1), "claude_calls": USAGE["calls"],
                       "claude_minutes": round(USAGE["seconds"] / 60, 1),

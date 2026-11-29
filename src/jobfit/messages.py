@@ -124,6 +124,21 @@ M: dict[str, dict[str, str]] = {
     "p_websearch": {"ko": "웹 검색({code}): {e}", "en": "web search ({code}): {e}", "ja": "Web検索（{code}）: {e}"},
     "f_score": {"ko": "평가 실패 {site}/{id}: {e}", "en": "scoring failed {site}/{id}: {e}", "ja": "評価失敗 {site}/{id}: {e}"},
     "f_verify": {"ko": "회사 사이트 확인 실패 {company}: {e}", "en": "company-site check failed {company}: {e}", "ja": "企業サイト確認失敗 {company}: {e}"},
+    "s_installed": {"ko": "등록 완료: 매일 {times} ({path})\n로그: {log}", "en": "Scheduled: daily at {times} ({path})\nLog: {log}",
+                    "ja": "登録完了: 毎日 {times} ({path})\nログ: {log}"},
+    "s_cron_head": {"ko": "crontab -e 로 아래 줄을 추가하세요:", "en": "Add these lines with `crontab -e`:",
+                    "ja": "`crontab -e` で次の行を追加してください:"},
+    "s_uninstall_other": {"ko": "Linux는 crontab -e 에서, Windows는 schtasks /Delete /TN jobfit-HHMM 으로 지우세요.",
+                          "en": "On Linux remove the lines with `crontab -e`; on Windows use `schtasks /Delete /TN jobfit-HHMM`.",
+                          "ja": "Linux は `crontab -e`、Windows は `schtasks /Delete /TN jobfit-HHMM` で削除してください。"},
+    "s_none": {"ko": "등록된 스케줄이 없습니다.", "en": "No schedule is registered.", "ja": "登録されたスケジュールはありません。"},
+    "s_removed": {"ko": "삭제 완료: {path}", "en": "Removed: {path}", "ja": "削除しました: {path}"},
+    "s_status": {"ko": "등록됨: 매일 {times} ({path})", "en": "Scheduled: daily at {times} ({path})", "ja": "登録済み: 毎日 {times} ({path})"},
+    "s_status_none": {"ko": "등록된 스케줄 없음 (macOS 외 OS는 crontab/schtasks 에서 확인)",
+                      "en": "No schedule found (on Linux/Windows check crontab / schtasks)",
+                      "ja": "スケジュールなし (Linux/Windows は crontab / schtasks で確認)"},
+    "s_bad_time": {"ko": "잘못된 시각: {v} (HH:MM, 00:00~23:59)", "en": "Invalid time: {v} (use HH:MM, 00:00–23:59)",
+                   "ja": "不正な時刻: {v} (HH:MM、00:00〜23:59)"},
 }
 
 

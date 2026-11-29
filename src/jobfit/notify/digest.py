@@ -26,6 +26,18 @@ def site_name(lang: str, site: str) -> str:
     return SITE_NAMES.get(norm_lang(lang), {}).get(site) or SITE_NAMES["en"].get(site) or site
 
 
+def platform_label(job, lang: str) -> str:
+    """지원할 플랫폼 이름. 검색 단서 공고는 '검색 단서'가 아니라 실제 플랫폼(잡코리아·LinkedIn 등)."""
+    if job.site == "lead":
+        from urllib.parse import urlparse
+
+        from ..adapters.websearch import platform_name
+        from .langguard import foreign
+        name = platform_name(job.url)
+        return urlparse(job.url).netloc.removeprefix("www.") if foreign(name, lang) else name
+    return site_name(lang, job.site)
+
+
 def days_left(due: str | None) -> int | None:
     try:
         return (date.fromisoformat(due[:10]) - date.today()).days
@@ -41,9 +53,11 @@ def dday(due: str | None, lang: str = "ko") -> str:
 
 
 def _due_short(due: str | None, lang: str = "ko") -> str:
-    if not due:
+    from ..adapters.base import normalize_date
+    iso = normalize_date(due)
+    if not iso:
         return t(lang, "due_rolling")
-    return t(lang, "due_on", date=fmt_date(lang, date.fromisoformat(due[:10])))
+    return t(lang, "due_on", date=fmt_date(lang, date.fromisoformat(iso)))
 
 
 def due_text(due: str | None, lang: str = "ko") -> str:
@@ -60,11 +74,10 @@ def is_urgent(due: str | None) -> bool:
 def effective_due(job, v: dict | None) -> str | None:
     """플랫폼 마감일과 회사 사이트 마감일 중 더 빠른 날짜 (지원은 빠른 쪽 기준으로 준비해야 함)."""
     dates = []
+    from ..adapters.base import normalize_date
     for d in (job.due, (v or {}).get("deadline")):
-        try:
-            dates.append(date.fromisoformat(str(d)[:10]).isoformat())
-        except ValueError:
-            pass
+        if normalize_date(d):
+            dates.append(normalize_date(d))
     return min(dates) if dates else None
 
 
@@ -77,7 +90,7 @@ def apply_text(job, v: dict | None, lang: str = "ko") -> tuple[str, str]:
     if ch == "email":
         return t(lang, "apply_email"), job.url
     if ch == "platform":
-        return t(lang, "apply_platform", site=site_name(lang, job.site)), job.url
+        return t(lang, "apply_platform", site=platform_label(job, lang)), job.url
     return t(lang, "apply_unknown"), job.url
 
 
@@ -86,10 +99,9 @@ def _verify_deadline(d: str | None, lang: str) -> str:
     d = (d or "").strip()
     if is_rolling(d):
         return t(lang, "v_rolling")
-    try:
-        return fmt_date(lang, date.fromisoformat(d[:10]))
-    except ValueError:
-        return t(lang, "v_unknown_deadline")
+    from ..adapters.base import normalize_date
+    iso = normalize_date(d)
+    return fmt_date(lang, date.fromisoformat(iso)) if iso else t(lang, "v_unknown_deadline")
 
 
 def _verify_parts(v: dict | None, lang: str = "ko") -> tuple[str, str, list[str]]:

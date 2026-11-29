@@ -35,6 +35,7 @@ class WatchAdapter:
         self.keywords, self.prefs = keywords, prefs
         self.model, self.claude_bin, self.log, self.country = model, claude_bin, log, country
         self.site = "watch" if country == "kr" else f"watch-{country}"
+        self.problems: list[str] = []
 
     def check(self, c: dict) -> list[Job]:
         hint = f"공식 채용 페이지: {c['careers_url']}\n" if c.get("careers_url") else ""
@@ -75,6 +76,7 @@ class WatchAdapter:
                 found = self.check(c)
             except ClaudeError as e:
                 self.log(m("watch_failed", name=c["name"], e=e))
+                self.problems.append(f"{self.site}: {c['name']} — {e}")
                 continue
             new = [j for j in found if not skip(j.job_id)]
             self.log(m("watch_found", n=len(found), new=len(new)))

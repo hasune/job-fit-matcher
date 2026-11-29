@@ -21,7 +21,7 @@ SARAMIN_JOB = {
                  "experience-level": {"code": 2, "min": 7, "max": 0, "name": "경력7년↑"},
                  "required-education-level": {"code": "0", "name": "학력무관"}},
     "keyword": "MLOps,Kubernetes", "salary": {"code": "18", "name": "6,000만원 이상"},
-    "expiration-timestamp": "1765724400", "close-type": {"code": "1", "name": "접수마감일"},
+    "expiration-timestamp": str(int(__import__("time").time()) + 30 * 86400), "close-type": {"code": "1", "name": "접수마감일"},
 }
 
 

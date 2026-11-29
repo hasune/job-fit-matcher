@@ -4,6 +4,7 @@ from __future__ import annotations
 from .messages import m
 
 import re
+from datetime import date
 
 from .adapters.base import Job
 
@@ -30,6 +31,8 @@ def salary_floor_manwon(text: str) -> int | None:
 
 def reject_reason(job: Job, prefs: dict) -> str | None:
     if job.status == "close":
+        return m("r_closed")
+    if job.due and job.due < date.today().isoformat():  # 마감일이 지난 공고(플랫폼 상태가 '진행 중'이어도)
         return m("r_closed")
     hay = f"{job.position} {job.company} {job.employment_type}".lower()
     for kw in prefs.get("exclude_keywords") or []:

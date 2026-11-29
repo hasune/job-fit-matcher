@@ -38,9 +38,12 @@ def plist_path() -> Path:
 def parse_times(values: list[str]) -> list[tuple[int, int]]:
     out = []
     for v in values:
-        hh, mm = (int(x) for x in str(v).strip().split(":"))
+        try:
+            hh, mm = (int(x) for x in str(v).strip().split(":"))
+        except ValueError:
+            raise ValueError(m("s_bad_time", v=v)) from None
         if not (0 <= hh < 24 and 0 <= mm < 60):
-            raise ValueError(f"잘못된 시각: {v}")
+            raise ValueError(m("s_bad_time", v=v))
         out.append((hh, mm))
     return sorted(set(out))
 
@@ -77,27 +80,29 @@ def install(root: Path, times: list[tuple[int, int]]) -> str:
         r = subprocess.run(["launchctl", "load", str(p)], capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(m("e_launchctl", detail=r.stderr.strip()))
-        return f"등록 완료: 매일 {_fmt(times)} ({p})\n로그: {root}/data/logs/daily.log"
+        return m("s_installed", times=_fmt(times), path=p, log=root / "data/logs/daily.log")
     if system == "Linux":
         path = shlex.quote(os.environ.get("PATH", "/usr/bin:/bin"))
-        lines = [f"{m} {h} * * * PATH={path} JOBFIT_HOME={shlex.quote(str(root))} bash -lc {shlex.quote(_cmd(root))}"
-                 f" >> {root}/data/logs/daily.log 2>&1" for h, m in times]
-        return "crontab -e 로 아래 줄을 추가하세요:\n" + "\n".join(lines)
+        lines = [f"{mi} {h} * * * PATH={path} JOBFIT_HOME={shlex.quote(str(root))} bash -lc {shlex.quote(_cmd(root))}"
+                 f" >> {shlex.quote(str(root / 'data/logs/daily.log'))} 2>&1" for h, mi in times]
+        (root / "data" / "logs").mkdir(parents=True, exist_ok=True)  # cron 리다이렉트 대상 폴더
+        return m("s_cron_head") + "\n" + "\n".join(lines)
     if system == "Windows":
-        return "\n".join(f'schtasks /Create /SC DAILY /ST {h:02d}:{m:02d} /TN "jobfit-{h:02d}{m:02d}" '
-                         f'/TR "cmd /c cd /d {root} && uv run jobfit run"' for h, m in times)
+        uv = _uv()
+        return "\n".join(f'schtasks /Create /SC DAILY /ST {h:02d}:{mi:02d} /TN "jobfit-{h:02d}{mi:02d}" '
+                         f'/TR "cmd /c cd /d \\"{root}\\" && \\"{uv}\\" run jobfit run"' for h, mi in times)
     raise RuntimeError(m("e_os", os=system))
 
 
 def uninstall() -> str:
     p = plist_path()
     if platform.system() != "Darwin":
-        return "Linux는 crontab -e 에서, Windows는 schtasks /Delete /TN jobfit-HHMM 으로 지우세요."
+        return m("s_uninstall_other")
     if not p.exists():
-        return "등록된 스케줄이 없습니다."
+        return m("s_none")
     subprocess.run(["launchctl", "unload", str(p)], capture_output=True)
     p.unlink()
-    return f"삭제 완료: {p}"
+    return m("s_removed", path=p)
 
 
 def status() -> str:
@@ -105,5 +110,5 @@ def status() -> str:
     if platform.system() == "Darwin" and p.exists():
         d = plistlib.loads(p.read_bytes())["StartCalendarInterval"]
         d = d if isinstance(d, list) else [d]
-        return f"등록됨: 매일 {_fmt([(x['Hour'], x['Minute']) for x in d])} ({p})"
-    return "등록된 스케줄 없음 (macOS 외 OS는 crontab/schtasks 에서 확인)"
+        return m("s_status", times=_fmt([(x["Hour"], x["Minute"]) for x in d]), path=p)
+    return m("s_status_none")

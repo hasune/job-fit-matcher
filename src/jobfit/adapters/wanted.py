@@ -40,10 +40,13 @@ def read_ids(path: Path) -> list[str]:
 
 
 def parse_detail(job_id: str, html: str) -> Job:
-    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
-    if not m:
+    found = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    if not found:
         raise AdapterError(m("e_wanted_struct", id=job_id, what="__NEXT_DATA__"))
-    data = json.loads(m.group(1))["props"]["pageProps"].get("initialData") or {}
+    try:
+        data = json.loads(found.group(1))["props"]["pageProps"].get("initialData") or {}
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise AdapterError(m("e_wanted_struct", id=job_id, what="__NEXT_DATA__ JSON")) from e
     if not data.get("position"):
         raise AdapterError(m("e_wanted_struct", id=job_id, what="initialData.position"))
     addr = data.get("address") or {}
@@ -76,6 +79,7 @@ class WantedAdapter:
         self.ids = ids
         self.delay = delay
         self.log = log
+        self.problems: list[str] = []  # 실패했지만 계속 진행한 항목 → 브리핑 하단에 표시
 
     def fetch(self, limit: int, skip=lambda job_id: False) -> list[Job]:
         jobs: list[Job] = []
@@ -86,12 +90,14 @@ class WantedAdapter:
                 continue
             try:
                 html = get(f"{endpoint('WANTED', BASE)}/wd/{job_id}")
+                jobs.append(parse_detail(job_id, html))
             except HTTPStatusError as e:
                 if e.status == 403:
                     raise AdapterError(m("e_wanted_403")) from e
                 self.log(m("wanted_http", id=job_id, status=e.status))
-                continue
+            except (AdapterError, OSError) as e:  # 공고 하나(구조 변경·타임아웃)가 나머지를 막지 않게
+                self.log(f"  {e}")
+                self.problems.append(f"wanted/{job_id}: {e}")
             finally:
                 polite_sleep(*self.delay)
-            jobs.append(parse_detail(job_id, html))
         return jobs

@@ -6,6 +6,7 @@ from ..messages import m
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 
 from .digest import URGENT_DAYS, build_digest, dday, effective_due  # noqa: F401  (하위 호환)
 from .digest_html import render_html
@@ -36,6 +37,10 @@ def send(settings, subject: str, text: str, html_body: str):
     msg["Subject"] = subject
     msg["From"] = settings.smtp_from or settings.smtp_user
     msg["To"] = settings.notify_email
+    # Date·Message-ID 가 없으면 일부 수신 서버가 스팸 점수를 올리거나 스레드가 꼬인다
+    msg["Date"] = formatdate(localtime=True)
+    domain = parseaddr(msg["From"])[1].rpartition("@")[2] or "jobfit.local"
+    msg["Message-ID"] = make_msgid("jobfit", domain=domain)
     msg.set_content(text)
     msg.add_alternative(html_body, subtype="html")
     ctx = ssl.create_default_context()

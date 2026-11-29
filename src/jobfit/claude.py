@@ -41,7 +41,14 @@ def _record(out: dict, elapsed: float, kind: str):
 
 
 class ClaudeError(RuntimeError):
-    pass
+    """사용자에게 보이는 메시지는 짧게(원시 모델 출력·JSON 은 넣지 않음)."""
+
+
+def _brief(text: str, n: int = 120) -> str:
+    s = " ".join((text or "").split())
+    if s.startswith(("{", "[")):
+        return f"({len(text)} bytes)"
+    return s if len(s) <= n else s[: n - 1] + "…"
 
 
 def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
@@ -70,20 +77,23 @@ def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
     except subprocess.TimeoutExpired as e:
         raise ClaudeError(m("e_claude_timeout")) from e
     if proc.returncode != 0:
-        raise ClaudeError(m("e_claude_failed", code=proc.returncode, detail=proc.stderr[-500:] or proc.stdout[-500:]))
+        raise ClaudeError(m("e_claude_failed", code=proc.returncode, detail=_brief((proc.stderr.strip().splitlines() or proc.stdout.strip().splitlines() or [""])[-1])))
     try:
         out = json.loads(proc.stdout)
     except json.JSONDecodeError as e:
-        raise ClaudeError(m("e_claude_parse", detail=proc.stdout[:300])) from e
+        raise ClaudeError(m("e_claude_parse", detail=f"({len(proc.stdout)} bytes)")) from e
     _record(out, time.monotonic() - t0, kind)
     if out.get("is_error"):
-        raise ClaudeError(m("e_claude_error", detail=str(out.get("result"))[:300]))
+        raise ClaudeError(m("e_claude_error", detail=_brief(str(out.get("result")))))
     data = out.get("structured_output")
     if data is None:
         # 구버전 CLI 대비: result 텍스트에서 JSON 추출
         text = str(out.get("result", ""))
         s, e = text.find("{"), text.rfind("}")
         if s < 0:
-            raise ClaudeError(m("e_claude_nostruct", detail=text[:300]))
-        data = json.loads(text[s:e + 1])
+            raise ClaudeError(m("e_claude_nostruct", detail=f"({len(text)} chars)"))
+        try:
+            data = json.loads(text[s:e + 1])
+        except json.JSONDecodeError as err:
+            raise ClaudeError(m("e_claude_nostruct", detail=f"({len(text)} chars)")) from err
     return data

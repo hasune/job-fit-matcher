@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from ..messages import m
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from .base import AdapterError, Job
 from .http import HTTPStatusError, endpoint, get_json, polite_sleep
 
+KST = timezone(timedelta(hours=9))
 ENDPOINT = "https://oapi.saramin.co.kr/job-search"
 LOC_CODES = {"seoul": "101000", "gyeonggi": "102000", "incheon": "108000", "busan": "106000",
              "daegu": "104000", "daejeon": "105000", "gwangju": "103000", "ulsan": "107000",
@@ -26,7 +27,8 @@ ERRORS = {1: "access-key 미입력", 2: "유효하지 않은 access-key", 3: "�
 
 def _date(ts) -> str | None:
     try:
-        return datetime.fromtimestamp(int(ts)).date().isoformat()
+        # 사람인 마감 시각은 한국 기준 → 실행 환경 타임존(해외 사용자·CI)과 무관하게 KST 날짜로
+        return datetime.fromtimestamp(int(ts), KST).date().isoformat()
     except (TypeError, ValueError):
         return None
 

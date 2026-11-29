@@ -153,6 +153,7 @@ class WebSearchAdapter:
         self.site = "websearch" if country == "kr" else f"websearch-{country}"
         self.model, self.claude_bin = model, claude_bin
         self.delay, self.log = delay, log
+        self.problems: list[str] = []
 
     def _ask(self, prompt, schema, tools, max_turns, timeout=300, kind="search"):
         return ask_json(prompt, schema, model=self.model, claude_bin=self.claude_bin,
@@ -260,6 +261,7 @@ class WebSearchAdapter:
                 j = self.extract(f["url"], f)
             except ClaudeError as e:
                 self.log(m("extract_failed", url=f["url"], e=e))
+                self.problems.append(f"{self.site}: {f.get('company', '')} — {e}")
                 continue
             if j:
                 if classify(f["url"]) == "fetchable" and _host_match(urlparse(f["url"]).netloc.lower(), FETCHABLE_PLATFORMS):

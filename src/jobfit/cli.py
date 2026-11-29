@@ -70,7 +70,10 @@ def main(argv=None):
         if a.action == "install":
             prefs = config.load_yaml(config.PREFS_PATH)
             times = a.time or ((prefs.get("notify") or {}).get("times")) or ["08:00"]
-            print(schedule.install(config.ROOT.resolve(), schedule.parse_times(times)))
+            try:
+                print(schedule.install(config.ROOT.resolve(), schedule.parse_times(times)))
+            except (ValueError, RuntimeError) as e:
+                raise SystemExit(str(e)) from None
         else:
             print(getattr(schedule, a.action)())
     elif a.cmd == "doctor":

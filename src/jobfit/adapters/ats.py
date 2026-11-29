@@ -142,6 +142,7 @@ class ATSWatchAdapter:
 
     def __init__(self, companies: list[dict], *, keywords: list[str], delay=(1.0, 2.5), log=print):
         self.companies, self.keywords, self.delay, self.log = companies, keywords, delay, log
+        self.problems: list[str] = []
 
     def fetch(self, limit: int, skip=lambda site, job_id: False) -> list[Job]:
         out: list[Job] = []
@@ -151,6 +152,7 @@ class ATSWatchAdapter:
                 jobs = list_board(provider, board, company=c.get("name", ""), country=c.get("country", ""))
             except AdapterError as e:
                 self.log(m("watch_failed", name=c.get("name", board), e=e))
+                self.problems.append(f"{c.get('name', board)} ({provider}:{board}): {e}")
                 continue
             finally:
                 polite_sleep(*self.delay)
