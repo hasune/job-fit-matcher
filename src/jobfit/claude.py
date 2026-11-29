@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+from .messages import m
+
 import json
 import subprocess
 import tempfile
@@ -33,23 +35,23 @@ def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
             proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
                                   timeout=timeout, cwd=cwd)
     except FileNotFoundError as e:
-        raise ClaudeError(f"Claude CLI를 찾을 수 없음: {claude_bin}") from e
+        raise ClaudeError(m("e_claude_missing", bin=claude_bin)) from e
     except subprocess.TimeoutExpired as e:
-        raise ClaudeError("claude -p 시간 초과") from e
+        raise ClaudeError(m("e_claude_timeout")) from e
     if proc.returncode != 0:
-        raise ClaudeError(f"claude -p 실패({proc.returncode}): {proc.stderr[-500:] or proc.stdout[-500:]}")
+        raise ClaudeError(m("e_claude_failed", code=proc.returncode, detail=proc.stderr[-500:] or proc.stdout[-500:]))
     try:
         out = json.loads(proc.stdout)
     except json.JSONDecodeError as e:
-        raise ClaudeError(f"claude 출력 파싱 실패: {proc.stdout[:300]}") from e
+        raise ClaudeError(m("e_claude_parse", detail=proc.stdout[:300])) from e
     if out.get("is_error"):
-        raise ClaudeError(f"claude 오류: {str(out.get('result'))[:300]}")
+        raise ClaudeError(m("e_claude_error", detail=str(out.get("result"))[:300]))
     data = out.get("structured_output")
     if data is None:
         # 구버전 CLI 대비: result 텍스트에서 JSON 추출
         text = str(out.get("result", ""))
         s, e = text.find("{"), text.rfind("}")
         if s < 0:
-            raise ClaudeError(f"구조화 출력 없음: {text[:300]}")
+            raise ClaudeError(m("e_claude_nostruct", detail=text[:300]))
         data = json.loads(text[s:e + 1])
     return data

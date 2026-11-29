@@ -1,6 +1,8 @@
 """메일 채널 (SMTP, 표준 라이브러리). 비밀번호는 로그에 남기지 않는다."""
 from __future__ import annotations
 
+from ..messages import m
+
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -29,7 +31,7 @@ def send_digest(settings, d: dict, *, prefix: str = ""):
 
 def send(settings, subject: str, text: str, html_body: str):
     if not (settings.smtp_host and settings.notify_email and settings.smtp_user):
-        raise RuntimeError("SMTP_HOST / SMTP_USER / NOTIFY_EMAIL 을 .env 에 설정하세요")
+        raise RuntimeError(m("e_smtp_missing"))
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = settings.smtp_from or settings.smtp_user

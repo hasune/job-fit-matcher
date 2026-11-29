@@ -138,7 +138,7 @@ class WebSearchAdapter:
     def __init__(self, *, keywords: list[str], prefs: dict, model: str, claude_bin: str,
                  delay=(3.0, 7.0), log=print, country: str = "kr", locations: list[str] | None = None):
         if not keywords:
-            raise AdapterError("검색 키워드가 없습니다 (preferences.keywords 또는 profile.search_keywords)")
+            raise AdapterError(m("e_no_keywords"))
         self.keywords, self.prefs = keywords, prefs
         self.country, self.locations = country, locations
         self.site = "websearch" if country == "kr" else f"websearch-{country}"

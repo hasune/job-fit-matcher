@@ -46,16 +46,16 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
                         locations=cfg["locations"] or ["all"], job_types=prefs.get("employment_types") or [],
                         days=int(prefs.get("recent_days", 7)), log=log))
                 except AdapterError as e:
-                    problems.append(f"사람인: {e}")
+                    problems.append(m("p_saramin", e=e))
             if sites.get("wanted"):
                 from .adapters.wanted import WantedAdapter, read_ids
                 ids = read_ids(config.INPUTS_DIR / "wanted_urls.txt")
                 if ids:
                     adapters.append(WantedAdapter(ids, delay=delay, log=log))
                 elif not sites.get("websearch"):
-                    problems.append("원티드: inputs/wanted_urls.txt 에 공고 링크가 없습니다")
+                    problems.append(m("p_wanted_empty"))
             if sites.get("jobkorea"):
-                problems.append("잡코리아: 공식 API 가 공공기관·학교 대상이라 웹 검색 단서로만 지원합니다")
+                problems.append(m("p_jobkorea"))
         if sites.get("websearch", code != "kr"):
             from .adapters.websearch import WebSearchAdapter
             try:
@@ -63,7 +63,7 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
                     keywords=keywords[:10], prefs=prefs, model=settings.model, claude_bin=settings.claude_bin,
                     delay=delay, log=log, country=code, locations=cfg["locations"]))
             except AdapterError as e:
-                problems.append(f"웹 검색({code}): {e}")
+                problems.append(m("p_websearch", code=code, e=e))
         watch = _watch_entries(prefs, code)
         ats_watch = [c for c in watch if c.get("ats")]
         web_watch = [c for c in watch if not c.get("ats")]
@@ -139,7 +139,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                 try:
                     sc = score_job(job, profile, prefs, model=settings.model, claude_bin=settings.claude_bin, lang=lang)
                 except ClaudeError as e:
-                    failures.append(f"평가 실패 {job.site}/{job.job_id}: {e}")
+                    failures.append(m("f_score", site=job.site, id=job.job_id, e=e))
                     continue
                 store.save_score(job.site, job.job_id, sc)
                 stats["scored"] += 1
@@ -180,7 +180,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                 store.save_verification(j.site, j.job_id, v)
                 stats["verified"] += 1
             except ClaudeError as e:
-                failures.append(f"회사 사이트 확인 실패 {j.company}: {e}")
+                failures.append(m("f_verify", company=j.company, e=e))
         h["verify"] = v
         if v and v.get("status") == "closed":
             dropped.append({"job": j, "reason": m("r_closed_company")})

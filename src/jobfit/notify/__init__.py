@@ -39,7 +39,7 @@ def dispatch(settings, digest: dict, channels: list[str], *, prefix: str = "", l
     sent, errors = [], []
     for ch in channels:
         if not status.get(ch):
-            errors.append(f"{ch}: 설정 없음 (.env 확인)")
+            errors.append(m("e_channel_unset", ch=ch))
             continue
         try:
             if ch == "email":
@@ -55,5 +55,5 @@ def dispatch(settings, digest: dict, channels: list[str], *, prefix: str = "", l
             errors.append(f"{ch}: {e}")
     log(m("sent_result", ok=sent or "-") + (m("sent_errors", err=errors) if errors else ""))
     if not sent:
-        raise RuntimeError("모든 알림 채널 발송 실패: " + "; ".join(errors))
+        raise RuntimeError(m("e_all_channels", detail="; ".join(errors)))
     return errors

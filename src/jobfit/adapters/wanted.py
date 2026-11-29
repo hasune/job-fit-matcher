@@ -42,10 +42,10 @@ def read_ids(path: Path) -> list[str]:
 def parse_detail(job_id: str, html: str) -> Job:
     m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
     if not m:
-        raise AdapterError(f"wd/{job_id}: __NEXT_DATA__ 없음 (페이지 구조 변경?)")
+        raise AdapterError(m("e_wanted_struct", id=job_id, what="__NEXT_DATA__"))
     data = json.loads(m.group(1))["props"]["pageProps"].get("initialData") or {}
     if not data.get("position"):
-        raise AdapterError(f"wd/{job_id}: initialData.position 없음")
+        raise AdapterError(m("e_wanted_struct", id=job_id, what="initialData.position"))
     addr = data.get("address") or {}
     career = data.get("career") or {}
     return Job(
@@ -88,7 +88,7 @@ class WantedAdapter:
                 html = get(f"{BASE}/wd/{job_id}")
             except HTTPStatusError as e:
                 if e.status == 403:
-                    raise AdapterError("원티드가 요청을 차단함(403). 우회하지 않고 중단합니다.") from e
+                    raise AdapterError(m("e_wanted_403")) from e
                 self.log(m("wanted_http", id=job_id, status=e.status))
                 continue
             finally:

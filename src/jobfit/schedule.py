@@ -9,6 +9,8 @@ Windows: schtasks 명령을 출력
 """
 from __future__ import annotations
 
+from .messages import m
+
 import os
 import platform
 import plistlib
@@ -74,7 +76,7 @@ def install(root: Path, times: list[tuple[int, int]]) -> str:
         p.write_bytes(build_plist(root, times))
         r = subprocess.run(["launchctl", "load", str(p)], capture_output=True, text=True)
         if r.returncode != 0:
-            raise RuntimeError(f"launchctl load 실패: {r.stderr.strip()}")
+            raise RuntimeError(m("e_launchctl", detail=r.stderr.strip()))
         return f"등록 완료: 매일 {_fmt(times)} ({p})\n로그: {root}/data/logs/daily.log"
     if system == "Linux":
         path = shlex.quote(os.environ.get("PATH", "/usr/bin:/bin"))
@@ -84,7 +86,7 @@ def install(root: Path, times: list[tuple[int, int]]) -> str:
     if system == "Windows":
         return "\n".join(f'schtasks /Create /SC DAILY /ST {h:02d}:{m:02d} /TN "jobfit-{h:02d}{m:02d}" '
                          f'/TR "cmd /c cd /d {root} && uv run jobfit run"' for h, m in times)
-    raise RuntimeError(f"지원하지 않는 OS: {system}")
+    raise RuntimeError(m("e_os", os=system))
 
 
 def uninstall() -> str:

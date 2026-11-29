@@ -98,10 +98,10 @@ def fetch_job(provider: str, board: str, job_id: str, *, company: str = "", coun
             for j in list_board(provider, board, company=company, country=country, raw=True):
                 if j["id"] == job_id:
                     return _as(j, board, company, country)
-            raise AdapterError(f"ashby {board}/{job_id}: 공고 없음(마감?)")
+            raise AdapterError(m("e_ashby_gone", board=board, id=job_id))
     except HTTPStatusError as e:
         raise AdapterError(f"{provider} {board}/{job_id}: HTTP {e.status}") from e
-    raise AdapterError(f"알 수 없는 ATS: {provider}")
+    raise AdapterError(m("e_ats_unknown", p=provider))
 
 
 def list_board(provider: str, board: str, *, company: str = "", country: str = "", raw: bool = False):
@@ -117,8 +117,8 @@ def list_board(provider: str, board: str, *, company: str = "", country: str = "
                                         "?includeCompensation=true")["jobs"] if j.get("isListed", True)]
             return jobs if raw else [_as(j, board, company, country) for j in jobs]
     except HTTPStatusError as e:
-        raise AdapterError(f"{provider} 보드 {board}: HTTP {e.status}") from e
-    raise AdapterError(f"알 수 없는 ATS: {provider}")
+        raise AdapterError(m("e_ats_board", p=provider, board=board, status=e.status)) from e
+    raise AdapterError(m("e_ats_unknown", p=provider))
 
 
 def keyword_match(job: Job, keywords: list[str], locations: list[str] | None = None) -> bool:

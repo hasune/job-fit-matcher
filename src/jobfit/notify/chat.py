@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from ..messages import m
+
 import html
 import json
 import time
@@ -46,9 +48,9 @@ def _post_json(url: str, payload: dict, what: str):
             return r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:200]
-        raise RuntimeError(f"{what} 전송 실패: HTTP {e.code} {detail}") from None
+        raise RuntimeError(m("e_send_http", what=what, code=e.code, detail=detail)) from None
     except urllib.error.URLError as e:
-        raise RuntimeError(f"{what} 전송 실패: {e.reason}") from None
+        raise RuntimeError(m("e_send", what=what, detail=e.reason)) from None
 
 
 # ---------------- Slack (Incoming Webhook, Block Kit) ----------------
@@ -85,7 +87,7 @@ def slack_payload(d: dict, max_cards: int = 15) -> dict:
 
 
 def send_slack(webhook_url: str, d: dict):
-    _post_json(webhook_url, slack_payload(d), "슬랙")
+    _post_json(webhook_url, slack_payload(d), "Slack")
 
 
 # ---------------- Discord (Webhook, embeds) ----------------
@@ -127,7 +129,7 @@ def discord_payloads(d: dict) -> list[dict]:
 
 def send_discord(webhook_url: str, d: dict):
     for p in discord_payloads(d):
-        _post_json(webhook_url, p, "디스코드")
+        _post_json(webhook_url, p, "Discord")
         time.sleep(0.6)  # 웹훅 rate limit 여유
 
 
@@ -164,5 +166,5 @@ def send_telegram(bot_token: str, chat_id: str, d: dict):
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     for m in telegram_messages(d):
         _post_json(url, {"chat_id": chat_id, "text": m, "parse_mode": "HTML",
-                         "disable_web_page_preview": True}, "텔레그램")
+                         "disable_web_page_preview": True}, "Telegram")
         time.sleep(0.4)

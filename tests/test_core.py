@@ -204,3 +204,12 @@ def test_ats_url_parsing():
     assert parse_ats_url("https://jobs.lever.co/palantir") == ("lever", "palantir", None)
     assert parse_ats_url("https://example.com/careers") is None
     assert parse_spec("greenhouse:stripe") == ("greenhouse", "stripe")
+
+
+def test_messages_complete_in_all_languages():
+    from jobfit.messages import M
+    from jobfit.notify.i18n import T
+    for key, row in M.items():
+        assert set(row) == {"ko", "en", "ja"}, key
+    for lang in ("ko", "ja"):
+        assert set(T[lang]) == set(T["en"]), lang

@@ -70,7 +70,7 @@ class SaraminAdapter:
     def __init__(self, api_key: str, *, keywords: list[str], locations=("all",),
                  job_types=(), days: int = 7, per_query: int = 50, delay=(1.0, 3.0), log=print):
         if not api_key:
-            raise AdapterError("SARAMIN_API_KEY 가 .env 에 없습니다")
+            raise AdapterError(m("e_saramin_key"))
         self.api_key = api_key
         self.keywords = keywords or [""]
         self.locations = [LOC_CODES.get(l, l) for l in locations if LOC_CODES.get(l, l)]
@@ -97,11 +97,11 @@ class SaraminAdapter:
             try:
                 data = get_json(f"{ENDPOINT}?{urlencode(self._params(kw))}")
             except HTTPStatusError as e:
-                raise AdapterError(f"사람인 API HTTP {e.status}") from e
+                raise AdapterError(m("e_saramin_http", status=e.status)) from e
             finally:
                 polite_sleep(*self.delay)
             if "code" in data and "jobs" not in data:
-                raise AdapterError(f"사람인 API 오류: {ERRORS.get(int(data['code']), data.get('message'))}")
+                raise AdapterError(m("e_saramin_api", detail=ERRORS.get(int(data["code"]), data.get("message"))))
             for j in (data.get("jobs") or {}).get("job") or []:
                 job = parse_job(j)
                 if job.status == "open" and job.job_id not in jobs and not skip(job.job_id):
