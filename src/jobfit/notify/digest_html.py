@@ -6,8 +6,9 @@ from __future__ import annotations
 
 from html import escape as e
 
-FONT = ("-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',"
-        "'Noto Sans KR',sans-serif")
+# 따옴표 없이 쓴다: 스타일 속성이 작은따옴표라 따옴표가 들어가면 속성이 끊긴다
+FONT = ("-apple-system,BlinkMacSystemFont,Apple SD Gothic Neo,Malgun Gothic,"
+        "Noto Sans KR,Segoe UI,Roboto,Helvetica,Arial,sans-serif")
 C = {  # 팔레트
     "bg": "#f1f3f5", "card": "#ffffff", "line": "#e9ecef", "text": "#212529", "sub": "#495057",
     "muted": "#868e96", "navy": "#1b2a41", "blue": "#1c7ed6", "green": "#2b8a3e", "red": "#e03131",

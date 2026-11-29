@@ -150,3 +150,8 @@ def test_compact_digest_has_no_reminders():
     hits, failures, stats, reminders, dropped = sample_digest()
     d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=True)
     assert d["title"] == "새 추천 공고" and not any(c["reminder"] for _, _, cs in d["sections"] for c in cs)
+
+
+def test_html_style_attributes_not_broken():
+    from jobfit.notify.digest_html import FONT
+    assert "'" not in FONT and '"' not in FONT
