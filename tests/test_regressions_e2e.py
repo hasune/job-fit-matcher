@@ -110,7 +110,9 @@ def test_b11_cron_quotes_paths_and_bad_time_is_clean(tmp_path, monkeypatch):
         root = tmp_path / "with space"
         out = schedule.install(root, schedule.parse_times(["8:00"]))
         line = out.splitlines()[1]
-        assert line.startswith("0 8 * * * ") and f">> '{root}/data/logs/daily.log'" in line
+        import shlex
+        log = shlex.quote(str(root / "data" / "logs" / "daily.log"))  # OS 구분자 그대로 (Windows 에선 \\)
+        assert line.startswith("0 8 * * * ") and f">> {log} 2>&1" in line and log.startswith("'")
         assert "crontab -e" in out.splitlines()[0] and not any("가" <= ch <= "힣" for ch in out)
         with pytest.raises(ValueError, match="Invalid time"):
             schedule.parse_times(["25:00"])
