@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import time
 import urllib.error
@@ -10,6 +11,11 @@ import urllib.request
 from .. import __version__
 
 USER_AGENT = f"job-fit-matcher/{__version__} (personal use; +https://github.com/hasune/job-fit-matcher)"
+
+
+def endpoint(name: str, default: str) -> str:
+    """외부 API 기준 주소. 기본은 실제 서비스이고, E2E 테스트에서만 JOBFIT_<NAME>_BASE 로 목 서버를 가리킨다."""
+    return (os.environ.get(f"JOBFIT_{name}_BASE") or default).rstrip("/")
 
 
 def get(url: str, *, accept: str = "text/html", timeout: int = 20) -> str:

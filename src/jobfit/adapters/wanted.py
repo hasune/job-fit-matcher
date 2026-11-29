@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 from .base import AdapterError, Job
-from .http import HTTPStatusError, get, polite_sleep
+from .http import HTTPStatusError, endpoint, get, polite_sleep
 
 BASE = "https://www.wanted.co.kr"
 SECTION_KEYS = [("intro", "소개"), ("main_tasks", "주요업무"), ("requirements", "자격요건"),
@@ -85,7 +85,7 @@ class WantedAdapter:
             if skip(job_id):
                 continue
             try:
-                html = get(f"{BASE}/wd/{job_id}")
+                html = get(f"{endpoint('WANTED', BASE)}/wd/{job_id}")
             except HTTPStatusError as e:
                 if e.status == 403:
                     raise AdapterError(m("e_wanted_403")) from e

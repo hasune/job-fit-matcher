@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from .base import AdapterError, Job
-from .http import HTTPStatusError, get_json, polite_sleep
+from .http import HTTPStatusError, endpoint, get_json, polite_sleep
 
 ENDPOINT = "https://oapi.saramin.co.kr/job-search"
 LOC_CODES = {"seoul": "101000", "gyeonggi": "102000", "incheon": "108000", "busan": "106000",
@@ -95,7 +95,7 @@ class SaraminAdapter:
         for kw in self.keywords:
             self.log(m("saramin_search", kw=kw))
             try:
-                data = get_json(f"{ENDPOINT}?{urlencode(self._params(kw))}")
+                data = get_json(f"{endpoint('SARAMIN', ENDPOINT)}?{urlencode(self._params(kw))}")
             except HTTPStatusError as e:
                 raise AdapterError(m("e_saramin_http", status=e.status)) from e
             finally:

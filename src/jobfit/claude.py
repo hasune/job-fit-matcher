@@ -9,6 +9,7 @@ from __future__ import annotations
 from .messages import m
 
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -55,6 +56,9 @@ def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
         cmd += ["--allowedTools", ",".join(tools), "--permission-mode", "dontAsk"]
     if system:
         cmd += ["--append-system-prompt", system]
+    cap = os.environ.get("JOBFIT_CLAUDE_TIMEOUT", "").strip()
+    if cap.isdigit():  # 호출당 최대 대기 시간(초) 상한 — 느린 환경·테스트용
+        timeout = min(timeout, int(cap))
     try:
         # 빈 임시 폴더에서 실행 → 프로젝트 파일·설정이 컨텍스트에 섞이지 않음
         t0 = time.monotonic()

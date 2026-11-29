@@ -19,9 +19,12 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 from .base import AdapterError, Job
-from .http import HTTPStatusError, get_json, polite_sleep
+from .http import HTTPStatusError, endpoint, get_json, polite_sleep
 
 PROVIDERS = ("greenhouse", "lever", "ashby")
+_GH = lambda: endpoint("GREENHOUSE", "https://boards-api.greenhouse.io")  # noqa: E731
+_LV = lambda: endpoint("LEVER", "https://api.lever.co")  # noqa: E731
+_AS = lambda: endpoint("ASHBY", "https://api.ashbyhq.com")  # noqa: E731
 
 
 def parse_ats_url(url: str) -> tuple[str, str, str | None] | None:
@@ -90,10 +93,10 @@ def _as(j: dict, board: str, company: str, country: str) -> Job:
 def fetch_job(provider: str, board: str, job_id: str, *, company: str = "", country: str = "") -> Job:
     try:
         if provider == "greenhouse":
-            return _gh(get_json(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{job_id}"),
+            return _gh(get_json(f"{_GH()}/v1/boards/{board}/jobs/{job_id}"),
                        board, company, country)
         if provider == "lever":
-            return _lv(get_json(f"https://api.lever.co/v0/postings/{board}/{job_id}"), board, company, country)
+            return _lv(get_json(f"{_LV()}/v0/postings/{board}/{job_id}"), board, company, country)
         if provider == "ashby":
             for j in list_board(provider, board, company=company, country=country, raw=True):
                 if j["id"] == job_id:
@@ -107,13 +110,13 @@ def fetch_job(provider: str, board: str, job_id: str, *, company: str = "", coun
 def list_board(provider: str, board: str, *, company: str = "", country: str = "", raw: bool = False):
     try:
         if provider == "greenhouse":
-            jobs = get_json(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true")["jobs"]
+            jobs = get_json(f"{_GH()}/v1/boards/{board}/jobs?content=true")["jobs"]
             return jobs if raw else [_gh(j, board, company, country) for j in jobs]
         if provider == "lever":
-            jobs = get_json(f"https://api.lever.co/v0/postings/{board}?mode=json")
+            jobs = get_json(f"{_LV()}/v0/postings/{board}?mode=json")
             return jobs if raw else [_lv(j, board, company, country) for j in jobs]
         if provider == "ashby":
-            jobs = [j for j in get_json(f"https://api.ashbyhq.com/posting-api/job-board/{board}"
+            jobs = [j for j in get_json(f"{_AS()}/posting-api/job-board/{board}"
                                         "?includeCompensation=true")["jobs"] if j.get("isListed", True)]
             return jobs if raw else [_as(j, board, company, country) for j in jobs]
     except HTTPStatusError as e:

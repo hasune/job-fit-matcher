@@ -163,7 +163,8 @@ def telegram_messages(d: dict, limit: int = 3800) -> list[str]:
 
 
 def send_telegram(bot_token: str, chat_id: str, d: dict):
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    from ..adapters.http import endpoint
+    url = f"{endpoint('TELEGRAM', 'https://api.telegram.org')}/bot{bot_token}/sendMessage"
     for m in telegram_messages(d):
         _post_json(url, {"chat_id": chat_id, "text": m, "parse_mode": "HTML",
                          "disable_web_page_preview": True}, "Telegram")

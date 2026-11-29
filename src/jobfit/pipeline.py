@@ -69,7 +69,7 @@ def build_adapters(prefs: dict, profile: dict, settings, log):
         web_watch = [c for c in watch if not c.get("ats")]
         if ats_watch:
             from .adapters.ats import ATSWatchAdapter
-            adapters.append(ATSWatchAdapter(ats_watch, keywords=keywords, log=log))
+            adapters.append(ATSWatchAdapter(ats_watch, keywords=keywords, delay=delay, log=log))
         if web_watch:
             from .adapters.watch import WatchAdapter
             adapters.append(WatchAdapter(web_watch, keywords=keywords[:10], prefs=prefs, model=settings.model,
