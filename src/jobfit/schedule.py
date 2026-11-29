@@ -1,4 +1,7 @@
-"""매일 정해진 시각에 `jobfit run` 을 돌리는 OS 스케줄 등록.
+"""매일 정해진 시각(여러 개 가능)에 `jobfit run` 을 돌리는 OS 스케줄 등록.
+
+시각은 preferences.yaml 의 notify.times (예: ["08:00", "18:00"]) 또는 --time 으로 정한다.
+그날 첫 실행은 전체 브리핑, 이후 실행은 새 추천이 있을 때만 간결하게 보낸다.
 
 macOS: ~/Library/LaunchAgents/com.jobfit.daily.plist (잠자기 중이면 깨어난 직후 실행)
 Linux: crontab 한 줄을 출력(직접 `crontab -e` 에 추가)
@@ -24,13 +27,27 @@ def plist_path() -> Path:
     return Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 
 
-def build_plist(root: Path, hour: int, minute: int) -> bytes:
+def parse_times(values: list[str]) -> list[tuple[int, int]]:
+    out = []
+    for v in values:
+        hh, mm = (int(x) for x in str(v).strip().split(":"))
+        if not (0 <= hh < 24 and 0 <= mm < 60):
+            raise ValueError(f"잘못된 시각: {v}")
+        out.append((hh, mm))
+    return sorted(set(out))
+
+
+def _fmt(times) -> str:
+    return ", ".join(f"{h:02d}:{m:02d}" for h, m in times)
+
+
+def build_plist(root: Path, times: list[tuple[int, int]]) -> bytes:
     logs = root / "data" / "logs"
     return plistlib.dumps({
         "Label": LABEL,
         # 로그인 셸(-l)로 실행해 PATH(uv, claude)와 Claude 로그인 정보를 그대로 쓴다
         "ProgramArguments": [os.environ.get("SHELL", "/bin/zsh"), "-lc", _cmd(root)],
-        "StartCalendarInterval": {"Hour": hour, "Minute": minute},
+        "StartCalendarInterval": [{"Hour": h, "Minute": m} for h, m in times],
         "StandardOutPath": str(logs / "daily.log"),
         "StandardErrorPath": str(logs / "daily.err.log"),
         "EnvironmentVariables": {"JOBFIT_HOME": str(root)},
@@ -38,7 +55,7 @@ def build_plist(root: Path, hour: int, minute: int) -> bytes:
     })
 
 
-def install(root: Path, hour: int = 8, minute: int = 0) -> str:
+def install(root: Path, times: list[tuple[int, int]]) -> str:
     system = platform.system()
     if system == "Darwin":
         (root / "data" / "logs").mkdir(parents=True, exist_ok=True)
@@ -46,24 +63,25 @@ def install(root: Path, hour: int = 8, minute: int = 0) -> str:
         p.parent.mkdir(parents=True, exist_ok=True)
         if p.exists():
             subprocess.run(["launchctl", "unload", str(p)], capture_output=True)
-        p.write_bytes(build_plist(root, hour, minute))
+        p.write_bytes(build_plist(root, times))
         r = subprocess.run(["launchctl", "load", str(p)], capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"launchctl load 실패: {r.stderr.strip()}")
-        return f"등록 완료: 매일 {hour:02d}:{minute:02d} ({p})\n로그: {root}/data/logs/daily.log"
+        return f"등록 완료: 매일 {_fmt(times)} ({p})\n로그: {root}/data/logs/daily.log"
     if system == "Linux":
-        line = f"{minute} {hour} * * * JOBFIT_HOME={shlex.quote(str(root))} bash -lc {shlex.quote(_cmd(root))} >> {root}/data/logs/daily.log 2>&1"
-        return "crontab -e 로 아래 한 줄을 추가하세요:\n" + line
+        lines = [f"{m} {h} * * * JOBFIT_HOME={shlex.quote(str(root))} bash -lc {shlex.quote(_cmd(root))}"
+                 f" >> {root}/data/logs/daily.log 2>&1" for h, m in times]
+        return "crontab -e 로 아래 줄을 추가하세요:\n" + "\n".join(lines)
     if system == "Windows":
-        return (f'schtasks /Create /SC DAILY /ST {hour:02d}:{minute:02d} /TN "jobfit-daily" '
-                f'/TR "cmd /c cd /d {root} && uv run jobfit run"')
+        return "\n".join(f'schtasks /Create /SC DAILY /ST {h:02d}:{m:02d} /TN "jobfit-{h:02d}{m:02d}" '
+                         f'/TR "cmd /c cd /d {root} && uv run jobfit run"' for h, m in times)
     raise RuntimeError(f"지원하지 않는 OS: {system}")
 
 
 def uninstall() -> str:
     p = plist_path()
     if platform.system() != "Darwin":
-        return "Linux는 crontab -e 에서, Windows는 schtasks /Delete /TN jobfit-daily 로 지우세요."
+        return "Linux는 crontab -e 에서, Windows는 schtasks /Delete /TN jobfit-HHMM 으로 지우세요."
     if not p.exists():
         return "등록된 스케줄이 없습니다."
     subprocess.run(["launchctl", "unload", str(p)], capture_output=True)
@@ -75,5 +93,6 @@ def status() -> str:
     p = plist_path()
     if platform.system() == "Darwin" and p.exists():
         d = plistlib.loads(p.read_bytes())["StartCalendarInterval"]
-        return f"등록됨: 매일 {d['Hour']:02d}:{d['Minute']:02d} ({p})"
+        d = d if isinstance(d, list) else [d]
+        return f"등록됨: 매일 {_fmt([(x['Hour'], x['Minute']) for x in d])} ({p})"
     return "등록된 스케줄 없음 (macOS 외 OS는 crontab/schtasks 에서 확인)"

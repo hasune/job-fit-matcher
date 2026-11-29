@@ -19,10 +19,11 @@ def main(argv=None):
     sub.add_parser("test-mail", help="SMTP 설정 확인용 테스트 메일")
     sub.add_parser("doctor", help="설정 점검")
     pm = sub.add_parser("preview-mail", help="가상 데이터로 브리핑 메일 디자인 미리보기")
-    pm.add_argument("--send", action="store_true", help="NOTIFY_EMAIL 로 실제 발송")
+    pm.add_argument("--send", action="store_true", help="선택한 알림 채널로 실제 발송")
+    pm.add_argument("--channels", help="쉼표 구분 (기본: preferences notify.channels)")
     sc = sub.add_parser("schedule", help="매일 자동 실행 등록/해제")
     sc.add_argument("action", choices=["install", "uninstall", "status"])
-    sc.add_argument("--time", default="08:00", help="HH:MM (기본 08:00)")
+    sc.add_argument("--time", action="append", help="HH:MM, 여러 번 지정 가능 (기본: preferences notify.times 또는 08:00)")
     a = ap.parse_args(argv)
     settings = config.load_settings()
 
@@ -50,13 +51,20 @@ def main(argv=None):
         out.write_text(html_body, "utf-8")
         print(f"{subject}\nHTML: {out}")
         if a.send:
-            send(settings, "(샘플) " + subject, text, html_body)
-            print(f"발송 완료 → {settings.notify_email}")
+            from .notify import dispatch, selected_channels
+            from .notify.digest import build_digest
+            prefs = config.load_yaml(config.PREFS_PATH)
+            chans = a.channels.split(",") if a.channels else selected_channels(prefs)
+            d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped)
+            d["subject"] = "(샘플) " + d["subject"]
+            d["title"] = "(샘플) " + d["title"]
+            dispatch(settings, d, chans)
     elif a.cmd == "schedule":
         from . import schedule
         if a.action == "install":
-            hh, mm = (int(x) for x in a.time.split(":"))
-            print(schedule.install(config.ROOT.resolve(), hh, mm))
+            prefs = config.load_yaml(config.PREFS_PATH)
+            times = a.time or ((prefs.get("notify") or {}).get("times")) or ["08:00"]
+            print(schedule.install(config.ROOT.resolve(), schedule.parse_times(times)))
         else:
             print(getattr(schedule, a.action)())
     elif a.cmd == "doctor":
@@ -69,8 +77,13 @@ def main(argv=None):
             ("preferences.yaml", config.PREFS_PATH.exists()),
             ("sites 하나 이상", any((prefs.get("sites") or {}).values())),
             ("sites: " + ", ".join(k for k, v in (prefs.get("sites") or {}).items() if v), True),
-            ("SMTP 설정", bool(settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.notify_email)),
         ]
+        from .notify import channel_status, selected_channels
+        st = channel_status(settings)
+        for ch in selected_channels(prefs):
+            checks.append((f"알림 채널 {ch}", st[ch]))
+        times = ((prefs.get("notify") or {}).get("times")) or ["08:00"]
+        checks.append((f"알림 시각 {', '.join(times)}", True))
         if (prefs.get("sites") or {}).get("saramin"):
             checks.append(("SARAMIN_API_KEY", bool(os.environ.get("SARAMIN_API_KEY"))))
         if (prefs.get("sites") or {}).get("wanted"):

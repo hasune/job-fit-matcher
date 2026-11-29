@@ -14,8 +14,8 @@ INPUTS_DIR = ROOT / "inputs"
 PROFILE_PATH = ROOT / "profile.yaml"
 PREFS_PATH = ROOT / "preferences.yaml"
 
-SECRET_KEYS = ("SMTP_PASSWORD", "WANTED_PW", "JOBKOREA_PW", "SARAMIN_PW",
-               "SLACK_WEBHOOK_URL", "DISCORD_WEBHOOK_URL")
+SECRET_KEYS = ("SMTP_PASSWORD", "WANTED_PW", "JOBKOREA_PW", "SARAMIN_PW", "SARAMIN_API_KEY",
+               "SLACK_WEBHOOK_URL", "DISCORD_WEBHOOK_URL", "TELEGRAM_BOT_TOKEN")
 
 
 def _int(name: str, default: int) -> int:

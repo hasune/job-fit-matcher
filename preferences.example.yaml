@@ -8,6 +8,13 @@ sites:
   websearch: true      # 키 불필요. Claude 웹 검색으로 원티드·회사 채용 사이트 공고 탐색
   # jobkorea: v0.2 예정
 
+# ---- 알림: 어디로, 언제 ----
+notify:
+  channels: [email]                 # email, slack, discord, telegram 중 원하는 만큼
+  times: ["08:00"]                  # 하루 여러 번 가능 예: ["08:00", "12:30", "18:00"]
+                                    # 첫 실행 = 전체 브리핑, 이후 = 새 추천이 있을 때만 간결하게
+                                    # 바꾼 뒤 `uv run jobfit schedule install` 로 다시 등록
+
 # ---- 검색 ----
 keywords: [MLOps, AI 플랫폼, 쿠버네티스, 머신러닝 엔지니어]   # 비우면 profile.yaml 의 search_keywords 사용
 recent_days: 7                      # 최근 N일 내 등록 공고만

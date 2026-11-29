@@ -36,7 +36,13 @@ class Store:
     def runs_today(self) -> int:
         today = datetime.now().date().isoformat()
         return self.db.execute(
-            "SELECT COUNT(*) FROM runs WHERE started_at >= ? AND status != 'dry-run'", (today,)).fetchone()[0]
+            "SELECT COUNT(*) FROM runs WHERE started_at >= ? AND status NOT IN ('dry-run')", (today,)).fetchone()[0]
+
+    def briefed_today(self) -> bool:
+        """오늘 이미 정식 브리핑(실제 발송)을 보냈는가 → 이후 실행은 새 추천만 보내는 간결 모드."""
+        today = datetime.now().date().isoformat()
+        return self.db.execute("SELECT 1 FROM runs WHERE started_at >= ? AND status = 'ok'",
+                               (today,)).fetchone() is not None
 
     def start_run(self, status="running") -> int:
         cur = self.db.execute("INSERT INTO runs(started_at,status) VALUES(?,?)", (now(), status))

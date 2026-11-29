@@ -105,8 +105,9 @@ def test_dday_and_digest_sections():
 def test_launchd_plist(tmp_path):
     import plistlib
     from jobfit.schedule import build_plist
-    d = plistlib.loads(build_plist(tmp_path, 8, 0))
-    assert d["StartCalendarInterval"] == {"Hour": 8, "Minute": 0}
+    from jobfit.schedule import parse_times
+    d = plistlib.loads(build_plist(tmp_path, parse_times(["18:30", "08:00"])))
+    assert d["StartCalendarInterval"] == [{"Hour": 8, "Minute": 0}, {"Hour": 18, "Minute": 30}]
     assert "uv run jobfit run" in d["ProgramArguments"][-1]
 
 
@@ -125,3 +126,27 @@ def test_effective_due_uses_earlier_company_deadline():
     assert effective_due(j, {"deadline": "2026-12-04"}) == "2026-12-04"
     assert effective_due(j, {"deadline": "상시"}) == "2026-12-11"
     assert effective_due(Job("wanted", "2", "A", "B", "u"), {"deadline": "2026-12-01"}) == "2026-12-01"
+
+
+def test_chat_renderers_limits():
+    from jobfit.notify.chat import discord_payloads, slack_payload, telegram_messages
+    from jobfit.notify.digest import build_digest
+    from jobfit.notify.sample import sample_digest
+    hits, failures, stats, reminders, dropped = sample_digest()
+    many = [{**h, "job": Job(h["job"].site, f"{i}", h["job"].company, h["job"].position, h["job"].url,
+                             due=h["job"].due)} for i in range(14) for h in hits[:1]]
+    d = build_digest(hits + many, failures, stats, reminders=reminders, dropped=dropped)
+    sp = slack_payload(d)
+    assert len(sp["blocks"]) <= 50 and sp["text"].startswith("[job-fit]")
+    dp = discord_payloads(d)
+    assert all(len(p.get("embeds", [])) <= 10 for p in dp) and sum(len(p.get("embeds", [])) for p in dp) == 20
+    tm = telegram_messages(d)
+    assert all(len(m) <= 4096 for m in tm) and len(tm) >= 2
+
+
+def test_compact_digest_has_no_reminders():
+    from jobfit.notify.digest import build_digest
+    from jobfit.notify.sample import sample_digest
+    hits, failures, stats, reminders, dropped = sample_digest()
+    d = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=True)
+    assert d["title"] == "새 추천 공고" and not any(c["reminder"] for _, _, cs in d["sections"] for c in cs)

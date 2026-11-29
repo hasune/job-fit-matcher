@@ -126,7 +126,7 @@ def _card(c: dict) -> str:
         + "</td></tr></table>")
 
 
-def render_html(*, head: str, tiles: list[tuple[int, str, str]], overview: list[dict],
+def render_html(*, head: str, title: str = "아침 채용 브리핑", tiles: list[tuple[int, str, str]], overview: list[dict],
                 sections: list[tuple[str, str, list[dict]]], empty_msg: str | None,
                 footer_items: list[tuple[str, bool]], foot: str) -> str:
     tiles_row = "<td width='8'></td>".join(_tile(n, label, C[color]) for n, label, color in tiles)
@@ -138,7 +138,7 @@ def render_html(*, head: str, tiles: list[tuple[int, str, str]], overview: list[
         f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
         f"style='background:{C['navy']};border-radius:10px'><tr><td style='padding:20px 22px'>"
         f"<div style='font-size:12px;color:#adb5bd;letter-spacing:1px'>JOB-FIT BRIEFING</div>"
-        f"<div style='font-size:22px;font-weight:800;color:#ffffff;margin-top:4px'>아침 채용 브리핑</div>"
+        f"<div style='font-size:22px;font-weight:800;color:#ffffff;margin-top:4px'>{e(title)}</div>"
         f"<div style='font-size:14px;color:#dee2e6;margin-top:2px'>{e(head)}</div></td></tr></table>",
         # 타일
         f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin-top:12px'>"

@@ -7,7 +7,8 @@ from . import config
 from .adapters.base import AdapterError
 from .claude import ClaudeError
 from .filters import reject_reason
-from .notify import email
+from .notify import dispatch, email, selected_channels
+from .notify.digest import URGENT_DAYS, build_digest
 from .scoring import score_job
 from .store import Store
 from .verify import verify_job
@@ -58,8 +59,12 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         raise SystemExit("preferences.yaml 에 sites 를 하나 이상 켜 주세요 (preferences.example.yaml 참고).")
 
     store = Store(config.DATA_DIR / "jobfit.db")
-    if not force and not dry_run and store.runs_today() >= settings.max_runs_per_day:
-        raise SystemExit(f"오늘 실행 한도({settings.max_runs_per_day}회)를 넘었습니다. --force 로 무시할 수 있습니다.")
+    times = ((prefs.get("notify") or {}).get("times")) or []
+    max_runs = max(settings.max_runs_per_day, len(times) + 1)  # 예약 횟수 + 수동 1회 여유
+    if not force and not dry_run and store.runs_today() >= max_runs:
+        raise SystemExit(f"오늘 실행 한도({max_runs}회)를 넘었습니다. --force 로 무시할 수 있습니다.")
+    channels = selected_channels(prefs)
+    compact = store.briefed_today() and not dry_run
     run_id = store.start_run("dry-run" if dry_run else "running")
 
     adapters, failures = build_adapters(prefs, profile, settings, log)
@@ -130,7 +135,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     # --- 리마인더: 이전에 보낸 공고 중 마감 D-3 이내 ---
     today_ids = {(h["job"].site, h["job"].job_id) for h in hits}
     reminders = []
-    for raw in store.sent_due_within(email.URGENT_DAYS):
+    for raw in store.sent_due_within(URGENT_DAYS):
         j = Job(**raw)
         if (j.site, j.job_id) in today_ids:
             continue
@@ -139,16 +144,23 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         if sc and not (v and v.get("status") == "closed"):
             reminders.append({"job": j, "score": sc, "verify": v, "reminder": True})
 
-    subject, text, html_body = email.render(hits, failures, stats, reminders=reminders, dropped=dropped)
+    digest = build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, compact=compact)
     if dry_run:
-        log("\n===== (dry-run) 메일 미리보기 =====\n" + subject + "\n\n" + text)
+        log("\n===== (dry-run) 브리핑 미리보기 =====\n" + digest["subject"] + "\n\n" + digest["text"])
         preview = config.DATA_DIR / "last_digest.html"
-        preview.write_text(html_body, "utf-8")
-        log(f"HTML 미리보기: {preview}")
+        preview.write_text(email.html_of(digest), "utf-8")
+        log(f"HTML 미리보기: {preview}  (채널: {', '.join(channels)})")
+        status = "dry-run"
+    elif compact and not hits:
+        log("오늘 브리핑은 이미 보냈고 새 추천이 없어 알림을 보내지 않았습니다.")
+        status = "ok-silent"
     else:
-        email.send(settings, subject, text, html_body)  # 매일 브리핑은 신규가 없어도 발송
+        # 그날 첫 실행 = 전체 브리핑(신규가 없어도 발송), 이후 실행 = 새 추천만 간결하게
+        channel_errors = dispatch(settings, digest, channels, log=log)
+        failures += channel_errors
         store.mark_sent([(h["job"].site, h["job"].job_id) for h in hits])
-        log(f"메일 발송: {settings.notify_email} (추천 {len(hits)}건, 리마인더 {len(reminders)}건)")
-    stats.update(hits=len(hits), reminders=len(reminders), failures=failures)
-    store.finish_run(run_id, "dry-run" if dry_run else "ok", stats)
+        status = "ok"
+    stats.update(hits=len(hits), reminders=len(reminders) if not compact else 0, failures=failures,
+                 mode="compact" if compact else "briefing")
+    store.finish_run(run_id, status, stats)
     return stats
