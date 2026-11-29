@@ -137,3 +137,20 @@ def test_b12_mail_has_date_and_message_id(monkeypatch):
             "제목", "본문", "<p>본문</p>")
     msg = sent["msg"]
     assert msg["Date"] and msg["Message-ID"].endswith("@example.test>")
+
+
+def test_design_uses_neutral_palette_and_one_accent():
+    """디자인 원칙: 무채색 + 포인트 색 하나(마감 임박·회사 사이트 불일치 경고에만)."""
+    import re as _re
+    from jobfit.notify import digest_html as D
+    from jobfit.notify.digest import build_digest
+    from jobfit.notify.email import html_of
+    from jobfit.notify.sample import sample_global
+    hits, failures, stats, reminders, dropped = sample_global("us", "en")
+    html = html_of(build_digest(hits, failures, stats, reminders=reminders, dropped=dropped, lang="en"))
+    colors = {c.lower() for c in _re.findall(r"#[0-9a-fA-F]{6}\b", html)}
+    assert colors <= {D.INK, D.SUB, D.MUTED, D.LINE, D.PAPER, D.ACCENT}, colors
+    assert "background:#" not in html.replace(f"background:{D.INK}", "").replace(f"background:{D.PAPER}", "")
+    calm = Job("company", "z", "C", "P", "https://c.example/1", due=_d(20))
+    html2 = html_of(build_digest([{"job": calm, "score": {"score": 80, "reasons": ["r"], "concern": "c"}}], [], {}, lang="en"))
+    assert D.ACCENT not in html2, "accent color must only mark urgent deadlines / mismatches"

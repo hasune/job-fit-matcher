@@ -26,6 +26,13 @@ def site_name(lang: str, site: str) -> str:
     return SITE_NAMES.get(norm_lang(lang), {}).get(site) or SITE_NAMES["en"].get(site) or site
 
 
+_MULTI = {"on": False}  # 이번 브리핑에 여러 나라 공고가 섞였을 때만 국기 표시 (장식 최소화)
+
+
+def _flag(job) -> str:
+    return COUNTRY_FLAGS.get(getattr(job, "country", ""), "") if _MULTI["on"] else ""
+
+
 def platform_label(job, lang: str) -> str:
     """지원할 플랫폼 이름. 검색 단서 공고는 '검색 단서'가 아니라 실제 플랫폼(잡코리아·LinkedIn 등)."""
     if job.site == "lead":
@@ -132,7 +139,7 @@ def _card_text(it, lang: str) -> list[str]:
     if vitems:
         vt += ": " + " / ".join(vitems)
     tag = f" ({t(lang, 'reminder')})" if it.get("reminder") else ""
-    flag = COUNTRY_FLAGS.get(getattr(j, "country", ""), "")
+    flag = _flag(j)
     c = _clean(it, lang)
     out = [f"[{dday(it['due'], lang)}] [{s['score']}{t(lang, 'points')}] {flag} {c['company']} — {c['position']}{tag}".replace("  ", " "),
            f"  {t(lang, 'label_due')}: {due_text(it['due'], lang)}",
@@ -152,7 +159,7 @@ def _card_data(it, lang: str) -> dict:
     j, s, v = it["job"], it["score"], it.get("verify")
     label, link = apply_text(j, v, lang)
     vt, vs, vitems = _verify_parts(v, lang)
-    flag = COUNTRY_FLAGS.get(getattr(j, "country", ""), "")
+    flag = _flag(j)
     c = _clean(it, lang)
     return {
         "dday": dday(it["due"], lang), "days": days_left(it["due"]), "score": s["score"],
@@ -167,7 +174,7 @@ def _card_data(it, lang: str) -> dict:
 def _where(it, lang: str) -> str:
     j, v = it["job"], it.get("verify")
     ch = (v or {}).get("apply_channel") or j.apply_type
-    return t(lang, "where_company") if ch == "company_site" else site_name(lang, j.site)
+    return t(lang, "where_company") if ch == "company_site" else platform_label(j, lang)
 
 
 def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
@@ -175,6 +182,7 @@ def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
                  lang: str = "ko") -> dict:
     """채널 공통 브리핑 데이터. compact=True 는 하루 중 추가 실행용(새 추천만, 리마인더 제외)."""
     lang = norm_lang(lang)
+    _MULTI["on"] = len({getattr(x["job"], "country", "") for x in [*hits, *reminders]}) > 1
     today = date.today()
     hits = [{**h, "due": effective_due(h["job"], h.get("verify"))} for h in hits]
     reminders = [] if compact else [{**h, "due": effective_due(h["job"], h.get("verify"))} for h in reminders]
@@ -218,7 +226,7 @@ def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
                   (len(rolling), t(lang, "tile_rolling"), "gray")],
         "overview": [{"dday": dday(it["due"], lang), "days": days_left(it["due"]), "score": it["score"]["score"],
                       "company": brief(original(it["job"].company, lang)), "position": original(it["job"].position, lang),
-                      "flag": COUNTRY_FLAGS.get(getattr(it["job"], "country", ""), ""),
+                      "flag": _flag(it["job"]),
                       "reminder": bool(it.get("reminder")), "where": _where(it, lang)} for it in ordered],
         "sections": [(ti, c, [_card_data(it, lang) for it in items]) for ti, c, items in sections],
         "empty": empty, "footer_items": footer_items, "foot": foot,
