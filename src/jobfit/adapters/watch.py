@@ -47,7 +47,7 @@ class WatchAdapter:
             "조건에 맞는 공고가 없으면 postings 는 빈 배열. 각 공고의 url 은 공고 상세 페이지 URL."
         )
         out = ask_json(prompt, WATCH_SCHEMA, model=self.model, claude_bin=self.claude_bin, system=SYSTEM,
-                       tools=("WebSearch", "WebFetch"), max_turns=14, timeout=480)
+                       tools=("WebSearch", "WebFetch"), max_turns=14, timeout=480, kind="watch")
         jobs = []
         for d in out.get("postings", []):
             if not d.get("position"):

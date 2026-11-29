@@ -53,4 +53,4 @@ def verify_job(job: Job, *, model: str, claude_bin: str, lang: str = "ko") -> di
         f"<platform_posting>\n{json.dumps(platform, ensure_ascii=False, indent=1)}\n\n{job.text(2500)}\n</platform_posting>"
     )
     return ask_json(prompt, VERIFY_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM,
-                    tools=("WebSearch", "WebFetch"), max_turns=12, timeout=420)
+                    tools=("WebSearch", "WebFetch"), max_turns=12, timeout=420, kind="verify")

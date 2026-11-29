@@ -99,6 +99,10 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
     lang = norm_lang(prefs.get("language"))
     compact = store.briefed_today() and not dry_run
     run_id = store.start_run("dry-run" if dry_run else "running")
+    from .claude import USAGE, reset_usage
+    import time as _time
+    reset_usage()
+    t_start = _time.monotonic()
 
     adapters, failures = build_adapters(prefs, profile, settings, log)
     if not adapters:
@@ -216,6 +220,12 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         failures += channel_errors
         store.mark_sent([(h["job"].site, h["job"].job_id) for h in hits])
         status = "ok"
+    stats["usage"] = {"minutes": round((_time.monotonic() - t_start) / 60, 1), "claude_calls": USAGE["calls"],
+                      "claude_minutes": round(USAGE["seconds"] / 60, 1),
+                      "api_equiv_usd": round(USAGE["cost_usd"], 2),
+                      "by_kind": {k: {"calls": v["calls"], "usd": round(v["cost_usd"], 3)}
+                                  for k, v in USAGE["by_kind"].items()}}
+    log(m("usage_line", **{k: stats["usage"][k] for k in ("minutes", "claude_calls", "api_equiv_usd")}))
     stats.update(hits=len(hits), reminders=len(reminders) if not compact else 0, failures=failures,
                  mode="compact" if compact else "briefing")
     store.finish_run(run_id, status, stats)

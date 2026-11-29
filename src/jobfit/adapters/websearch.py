@@ -145,9 +145,9 @@ class WebSearchAdapter:
         self.model, self.claude_bin = model, claude_bin
         self.delay, self.log = delay, log
 
-    def _ask(self, prompt, schema, tools, max_turns, timeout=300):
+    def _ask(self, prompt, schema, tools, max_turns, timeout=300, kind="search"):
         return ask_json(prompt, schema, model=self.model, claude_bin=self.claude_bin,
-                        system=SYSTEM, tools=tools, max_turns=max_turns, timeout=timeout)
+                        system=SYSTEM, tools=tools, max_turns=max_turns, timeout=timeout, kind=kind)
 
     def discover(self, n: int) -> list[dict]:
         p, c = self.prefs, COUNTRIES[self.country]
@@ -166,12 +166,12 @@ class WebSearchAdapter:
             "검색 결과 페이지(SERP)에 보이는 정보만 쓰고, 채용 플랫폼 페이지는 열지 않는다.\n"
             "제외: 목록/검색 페이지, 이미 마감 표시된 공고. URL 은 검색 결과에 실제로 나온 것만(추측 금지)."
         )
-        return self._ask(prompt, DISCOVER_SCHEMA, ("WebSearch",), 15, 600).get("postings", [])
+        return self._ask(prompt, DISCOVER_SCHEMA, ("WebSearch",), 15, 600, kind="discover").get("postings", [])
 
     def extract(self, url: str, hint: dict) -> Job | None:
         prompt = (f"아래 URL 의 채용 공고 페이지 하나만 WebFetch 로 열어 내용을 정리하라. 단일 공고가 아니면 "
                   f"is_job_posting=false.\nURL: {url}\n참고(검색 결과): {hint.get('company')} / {hint.get('position')}")
-        d = self._ask(prompt, EXTRACT_SCHEMA, ("WebFetch",), 6)
+        d = self._ask(prompt, EXTRACT_SCHEMA, ("WebFetch",), 6, kind="extract")
         if not d.get("is_job_posting"):
             return None
         return job_from_extract(d, fallback_url=url, hint=hint, country=self.country)
@@ -187,7 +187,7 @@ class WebSearchAdapter:
             f"참고(검색 결과 요약, 출처 {src}): {lead.get('snippet', '')}"
         )
         try:
-            d = self._ask(prompt, EXTRACT_SCHEMA, ("WebSearch", "WebFetch"), 10, 420)
+            d = self._ask(prompt, EXTRACT_SCHEMA, ("WebSearch", "WebFetch"), 10, 420, kind="lead")
         except ClaudeError as e:
             self.log(m("lead_failed", company=lead["company"], e=e))
             d = {"is_job_posting": False}

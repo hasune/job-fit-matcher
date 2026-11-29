@@ -64,6 +64,9 @@ M: dict[str, dict[str, str]] = {
     "ats_board": {"ko": "  {name} ({provider}): 전체 {total} · 조건 일치 {hit} · 신규 {new}",
                   "en": "  {name} ({provider}): {total} total · {hit} matching · {new} new",
                   "ja": "  {name} ({provider}): 全 {total} · 条件一致 {hit} · 新着 {new}"},
+    "usage_line": {"ko": "사용량: {minutes}분 · Claude 호출 {claude_calls}회 · API 요금 기준 약 ${api_equiv_usd} (구독 사용자는 사용 한도에서 차감)",
+                   "en": "Usage: {minutes} min · {claude_calls} Claude calls · ≈${api_equiv_usd} at API prices (subscriptions draw from plan limits)",
+                   "ja": "使用量: {minutes}分 · Claude 呼び出し {claude_calls}回 · API 料金換算 約${api_equiv_usd}（サブスクは利用枠から消費）"},
     # CLI
     "profile_saved": {"ko": "저장: {path}  (출처: {src})", "en": "Saved: {path}  (from: {src})", "ja": "保存: {path}（元: {src}）"},
     "done": {"ko": "완료: {stats}", "en": "Done: {stats}", "ja": "完了: {stats}"},

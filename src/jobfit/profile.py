@@ -37,7 +37,7 @@ def extract_profile(paths: list[Path], *, model: str, claude_bin: str) -> dict:
         raise FileNotFoundError("입력 문서를 찾지 못했습니다 (PDF/DOCX/MD/TXT)")
     body = "\n\n".join(f"<document name=\"{p.name}\">\n{t[:20000]}\n</document>" for p, t in docs)
     prompt = f"다음 문서들로 구직자 프로필을 JSON으로 만들어라.\n\n{body}"
-    prof = ask_json(prompt, PROFILE_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM)
+    prof = ask_json(prompt, PROFILE_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM, kind="profile")
     prof["_sources"] = [p.name for p, _ in docs]
     return prof
 

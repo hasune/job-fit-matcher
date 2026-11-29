@@ -11,6 +11,32 @@ from .messages import m
 import json
 import subprocess
 import tempfile
+import time
+
+# 실행 단위 사용량 집계 (pipeline 이 실행마다 reset_usage → 결과를 stats 에 기록)
+USAGE: dict = {}
+
+
+def reset_usage():
+    USAGE.clear()
+    USAGE.update(calls=0, seconds=0.0, cost_usd=0.0, input_tokens=0, output_tokens=0, by_kind={})
+
+
+reset_usage()
+
+
+def _record(out: dict, elapsed: float, kind: str):
+    u = out.get("usage") or {}
+    USAGE["calls"] += 1
+    USAGE["seconds"] += elapsed
+    USAGE["cost_usd"] += float(out.get("total_cost_usd") or 0)
+    USAGE["input_tokens"] += int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0) \
+        + int(u.get("cache_creation_input_tokens") or 0)
+    USAGE["output_tokens"] += int(u.get("output_tokens") or 0)
+    k = USAGE["by_kind"].setdefault(kind, {"calls": 0, "seconds": 0.0, "cost_usd": 0.0})
+    k["calls"] += 1
+    k["seconds"] += elapsed
+    k["cost_usd"] += float(out.get("total_cost_usd") or 0)
 
 
 class ClaudeError(RuntimeError):
@@ -20,7 +46,7 @@ class ClaudeError(RuntimeError):
 def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
              claude_bin: str = "claude", system: str | None = None,
              tools: tuple[str, ...] = (), max_turns: int = 3,
-             timeout: int = 300) -> dict:
+             timeout: int = 300, kind: str = "other") -> dict:
     """tools 가 비어 있으면 도구 없이, 있으면 그 도구만 허용(그 외 전부 차단)한다."""
     cmd = [claude_bin, "-p", "--output-format", "json",
            "--json-schema", json.dumps(schema, ensure_ascii=False),
@@ -31,6 +57,7 @@ def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
         cmd += ["--append-system-prompt", system]
     try:
         # 빈 임시 폴더에서 실행 → 프로젝트 파일·설정이 컨텍스트에 섞이지 않음
+        t0 = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="jobfit-") as cwd:
             proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
                                   timeout=timeout, cwd=cwd)
@@ -44,6 +71,7 @@ def ask_json(prompt: str, schema: dict, *, model: str = "sonnet",
         out = json.loads(proc.stdout)
     except json.JSONDecodeError as e:
         raise ClaudeError(m("e_claude_parse", detail=proc.stdout[:300])) from e
+    _record(out, time.monotonic() - t0, kind)
     if out.get("is_error"):
         raise ClaudeError(m("e_claude_error", detail=str(out.get("result"))[:300]))
     data = out.get("structured_output")

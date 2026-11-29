@@ -58,4 +58,4 @@ def score_job(job: Job, profile: dict, prefs: dict, *, model: str, claude_bin: s
     prompt = (f"{RUBRIC}\nreasons·concern·summary 는 {out_lang}로 쓴다.\n\n<candidate_profile>\n{yaml.safe_dump(prof, allow_unicode=True)}</candidate_profile>\n\n"
               f"<preferences>\n{yaml.safe_dump(soft, allow_unicode=True)}</preferences>\n\n"
               f"<job_posting site=\"{job.site}\">\n{json.dumps(meta, ensure_ascii=False)}\n\n{job.text()}\n</job_posting>")
-    return ask_json(prompt, SCORE_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM)
+    return ask_json(prompt, SCORE_SCHEMA, model=model, claude_bin=claude_bin, system=SYSTEM, kind="score")
