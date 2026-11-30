@@ -162,7 +162,7 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
         store.finish_run(run_id, "failed", {"failures": failures})
         raise SystemExit(m("no_adapters") + "\n- " + "\n- ".join(failures))
 
-    stats = {"fetched": 0, "filtered": 0, "scored": 0, "threshold": settings.fit_threshold}
+    stats = {"fetched": 0, "filtered": 0, "scored": 0, "reused": 0, "score_failed": 0, "threshold": settings.fit_threshold}
     hits = []
     for ad in adapters:
         log(m("collecting", site=ad.site))
@@ -199,9 +199,12 @@ def run(*, dry_run: bool = False, force: bool = False, log=print) -> dict:
                     sc = score_job(job, profile, prefs, model=settings.model, claude_bin=settings.claude_bin, lang=lang)
                 except ClaudeError as e:
                     failures.append(m("f_score", site=job.site, id=job.job_id, e=_short(str(e))))
+                    stats["score_failed"] += 1
                     continue
                 store.save_score(job.site, job.job_id, sc)
                 stats["scored"] += 1
+            else:
+                stats["reused"] += 1  # 이전 실행에서 평가한 점수 재사용 (브리핑 집계: 수집 = 제외+신규+재사용+실패)
             log(m("scored", score=sc["score"], company=job.company, position=job.position))
             if sc["score"] >= settings.fit_threshold and not store.was_sent(job.site, job.job_id):
                 hits.append({"job": job, "score": sc})

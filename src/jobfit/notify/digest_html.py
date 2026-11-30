@@ -80,7 +80,7 @@ def _card(c: dict, lang: str = "ko", first: bool = False) -> str:
     vlist = "".join(f"<div style='font-size:12px;color:{SUB};line-height:18px'>· {e(_clip(d, 90))}</div>"
                     for d in c["verify_items"])
     note = (f"<div style='font-size:12px;color:{MUTED};line-height:18px'>{e(t(lang, 'note'))}: "
-            f"{e(_clip(c['note'], 110))}</div>") if c["note"] else ""
+            f"{e(_clip(c['note'], 170))}</div>") if c["note"] else ""
     summary = (f"<div style='font-size:13px;color:{SUB};line-height:20px;margin-top:8px'>"
                f"{e(_clip(c['summary'], 160))}</div>") if c["summary"] else ""
     concern = (f"<div style='font-size:13px;line-height:20px;color:{SUB};margin-top:6px'>"
@@ -134,7 +134,7 @@ def render_html(*, lang: str = "ko", head: str, title: str = "", tiles: list[tup
         lis = "".join(f"<div style='font-size:12px;line-height:19px;color:{SUB if bad else MUTED}'>"
                       f"{'<b>!</b>&nbsp; ' if bad else '·&nbsp; '}{e(x)}</div>" for x, bad in footer_items)
         body.append(f"<div style='margin-top:32px;padding-top:12px;border-top:1px solid {LINE}'>{lis}</div>")
-    body.append(f"<div style='font-size:11px;color:{MUTED};margin-top:14px;line-height:18px'>{e(foot)}<br>"
+    body.append(f"<div style='font-size:11px;color:{MUTED};margin-top:14px;line-height:18px'>{e(foot).replace(chr(10), '<br>')}<br>"
                 f"{e(t(lang, 'disclaimer'))}</div>")
     body.append("</td></tr></table></div>")
     return "".join(body)

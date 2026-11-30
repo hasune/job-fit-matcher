@@ -18,7 +18,7 @@ Infer from the profile, then confirm: `career_stage`
 - `career_changer` — moving into a new field (bootcamp, different major, different industry)
 - `returning` — coming back after a career break (parenting, health, military, study)
 
-Also ask: `search_mode` — `active` (applying now) or `passive` (only exceptional fits). Passive → suggest a higher `FIT_THRESHOLD` (80–85).
+Also ask: `search_mode` — `active` (applying now) or `passive` (only exceptional fits). Passive → suggest a higher recommendation cutoff (`FIT_THRESHOLD` 80–85; ask it as "only show jobs scoring 80+?").
 
 ## B. Core (everyone)
 1. **Direction** `direction` — the role(s) they want next, in their own words. If the documents were written for one specific application, generalize it.
@@ -76,7 +76,7 @@ Ask what affects whether they can and want to take the job there. Keys go under 
 - Cities (Sydney, Melbourne, Brisbane …) and remote within Australia
 
 ## E. Logistics
-Countries & locations, briefing `language`, notification `notify.channels` and `notify.times`, companies to watch `watch_companies` (find ATS boards for US/CA/AU), recent days, threshold.
+Countries & locations, briefing `language`, notification `notify.channels` and `notify.times`, companies to watch `watch_companies` (find ATS boards for US/CA/AU), recent days, recommendation cutoff ("show jobs scoring 75+ out of 100?").
 
 ## Read back
 Summarize in 5–8 bullets (stage, direction, top priorities, must-haves, deal-breakers, countries & work authorization, pay floor, channels/times) and ask "Anything to change?" before saving.

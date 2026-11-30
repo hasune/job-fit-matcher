@@ -30,7 +30,7 @@ def test_dday_boundaries():
     from jobfit.notify.digest import build_digest, dday
     from jobfit.adapters.base import Job
     t = date.today()
-    assert dday(t.isoformat(), "en") == "D-DAY" and dday(t.isoformat(), "ja") == "本日締切"
+    assert dday(t.isoformat(), "ko") == "D-DAY" and dday(t.isoformat(), "en") == "Due today" and dday(t.isoformat(), "ja") == "本日締切"
     assert dday((t + timedelta(days=3)).isoformat()) == "D-3"
     assert dday("2026-12-01T23:59:59+09:00") in ("D-DAY",) or dday("2026-12-01T23:59:59+09:00").startswith(("D-", "마감"))
     sc = {"score": 90, "reasons": ["r"], "concern": "c"}

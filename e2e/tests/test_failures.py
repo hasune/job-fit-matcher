@@ -46,7 +46,7 @@ def test_score_failures_are_contained(tmp_path, mode):
     assert "Traceback" not in p.stderr
     assert len(ms) == 1, "briefing must still be sent (with failures listed)"
     txt = ms[0]["Text"]
-    fails = [ln for ln in txt.splitlines() if ln.lower().startswith("failed")]
+    fails = [ln for ln in txt.splitlines() if ln.lower().startswith("error:")]
     assert fails, "scoring failures not shown"
     assert all(len(f) < 220 for f in fails), f"raw model output dumped into briefing: {fails[0][:300]}"
     assert not any("{" in f or "structured_output" in f for f in fails), fails[0][:300]

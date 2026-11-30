@@ -80,10 +80,10 @@ uv run jobfit schedule install                # run daily at notify.times
  discover ── web search · ATS public APIs · watched companies · (KR) Saramin API, Wanted links
                 │
                 ▼
- hard filters (closed, salary, employment type, excludes) ──► Claude fit scoring
+ your must-haves (deadline, salary, employment type, exclusions) ──► Claude rates the fit
                 │
-                ▼  only ≥ threshold (default 75)
- cross-check on the official careers page (open? deadline? differences? where to apply)
+                ▼  only jobs scoring 75+ (adjustable)
+ double-check on the company's careers page (still open? deadline? differences? where to apply)
                 │
                 ▼
  briefing ──► email / Slack / Discord / Telegram   +  local SQLite history
@@ -140,7 +140,7 @@ Measured on real runs (Nov 2026, model `sonnet`). With a Claude **Pro/Max subscr
 
 Per step (approx.): discovery search $0.6–1.1 · reading a page $0.04–0.05 · scoring $0.03–0.04 per job · lead lookup / watched company / careers-page check $0.2–0.3 each · **ATS boards (Greenhouse/Lever/Ashby): free** (official API, no AI). Already-scored jobs are never re-scored, so later runs are cheaper.
 
-A daily run is typically **5–15 minutes and $1.5–3 at API prices** (~$45–90/month). To reduce it: lower `MAX_DETAILS` / `MAX_VERIFY` in `.env`, watch companies via `ats:` boards instead of AI browsing, raise `FIT_THRESHOLD` (fewer careers-page checks), or set `JOBFIT_MODEL=haiku`. Every run prints its usage, and it's stored in `data/jobfit.db`.
+A daily run is typically **5–15 minutes and $1.5–3 at API prices** (~$45–90/month). To reduce it: lower `MAX_DETAILS` / `MAX_VERIFY` in `.env`, watch companies via `ats:` boards instead of AI browsing, raise the minimum score `FIT_THRESHOLD` (fewer careers-page checks), or set `JOBFIT_MODEL=haiku`. Every run prints its usage, and it's stored in `data/jobfit.db`.
 
 ## 🔒 Privacy & security
 - `.env`, `inputs/`, `profile.yaml`, `preferences.yaml`, `data/` are git-ignored.

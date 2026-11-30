@@ -107,7 +107,7 @@ def test_dday_and_urgent(tmp_path_factory, country, lang):
             continue
         company_dl = (j.get("verify") or {}).get("deadline")
         eff = min(j["due"], company_dl) if isinstance(company_dl, int) else j["due"]
-        exp = "D-DAY" if eff == 0 and lang != "ja" else f"D-{eff}"
+        exp = {"ko": "D-DAY", "en": "Due today", "ja": "本日締切"}[lang] if eff == 0 else f"D-{eff}"
         line = next((ln for ln in txt.splitlines() if norm(j["position"]) in norm(ln) and ln.startswith("[")), "")
         assert line.startswith(f"[{exp}]"), f"{j['ref']}: expected {exp}, line={line!r}"
     if any(j.get("urgent") for j in S.expected(country)):

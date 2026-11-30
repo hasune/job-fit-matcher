@@ -12,12 +12,12 @@ from .langguard import brief, generated, generated_list, is_rolling, original
 
 SITE_NAMES = {
     "ko": {"saramin": "사람인", "wanted": "원티드", "jobkorea": "잡코리아", "company": "회사 채용 사이트",
-           "lead": "검색 단서", "peoplenjob": "피플앤잡"},
+           "lead": "웹 검색", "peoplenjob": "피플앤잡"},
     "en": {"saramin": "Saramin", "wanted": "Wanted", "jobkorea": "JobKorea", "company": "Company site",
-           "lead": "Search lead", "peoplenjob": "PeopleNJob", "greenhouse": "Greenhouse", "lever": "Lever",
+           "lead": "Web search", "peoplenjob": "PeopleNJob", "greenhouse": "Greenhouse", "lever": "Lever",
            "ashby": "Ashby", "adzuna": "Adzuna"},
     "ja": {"saramin": "サラミン", "wanted": "Wanted", "jobkorea": "JobKorea", "company": "企業サイト",
-           "lead": "検索結果", "peoplenjob": "PeopleNJob"},
+           "lead": "Web検索", "peoplenjob": "PeopleNJob"},
 }
 URGENT_DAYS = 3
 
@@ -177,6 +177,21 @@ def _where(it, lang: str) -> str:
     return t(lang, "where_company") if ch == "company_site" else platform_label(j, lang)
 
 
+def foot_text(stats: dict, lang: str) -> str:
+    """브리핑 맨 아래 집계 두 줄. 1줄: 살펴본 공고 = 조건 제외 + 새로 평가 + 이전 평가 + 평가 실패 (숫자가 맞아떨어짐).
+    2줄: 추천 기준 점수와 회사 채용 페이지 확인 수. 0인 항목은 생략."""
+    parts = [t(lang, key, n=stats.get(stat) or 0)
+             for key, stat in (("foot_filtered", "filtered"), ("foot_new", "scored"), ("foot_reused", "reused"),
+                               ("foot_score_failed", "score_failed")) if stats.get(stat)]
+    line1 = t(lang, "foot_counts", fetched=stats.get("fetched", 0))
+    if parts:
+        line1 += t(lang, "foot_sep") + " · ".join(parts)
+    line2 = [t(lang, "foot_rule", threshold=stats["threshold"])] if stats.get("threshold") is not None else []
+    if stats.get("verified"):
+        line2.append(t(lang, "foot_verified", n=stats["verified"]))
+    return "\n".join(x for x in (line1, " · ".join(line2)) if x)
+
+
 def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
                  reminders: list[dict] = (), dropped: list[dict] = (), compact: bool = False,
                  lang: str = "ko") -> dict:
@@ -206,9 +221,8 @@ def build_digest(hits: list[dict], failures: list[str], stats: dict, *,
     footer_items = [(t(lang, "dropped", company=original(d["job"].company, lang), position=original(d["job"].position, lang), reason=d["reason"]), False)
                     for d in dropped]
     footer_items += [(t(lang, "failed", msg=f), True) for f in failures]
-    foot = t(lang, "foot", fetched=stats.get("fetched", 0), filtered=stats.get("filtered", 0),
-             scored=stats.get("scored", 0), verified=stats.get("verified", 0), threshold=stats.get("threshold"))
-    empty = None if (hits or reminders) else t(lang, "empty")
+    foot = foot_text(stats, lang)
+    empty = None if (hits or reminders) else t(lang, "empty", threshold=stats.get("threshold") or 75)
     glance = t(lang, "glance", hits=len(hits), urgent=len(urgent), rolling=len(rolling))
 
     ordered = urgent + picks + rolling

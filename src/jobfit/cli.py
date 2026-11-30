@@ -11,26 +11,26 @@ from . import config
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="jobfit", description="이력서 기반 채용 공고 적합도 매칭")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("profile", help="입력 문서 → profile.yaml")
-    p.add_argument("paths", nargs="*", type=Path, help="파일 또는 폴더 (기본: inputs/)")
-    r = sub.add_parser("run", help="수집·평가·메일 발송")
-    r.add_argument("--dry-run", action="store_true", help="메일 대신 콘솔에 출력")
-    r.add_argument("--force", action="store_true", help="하루 실행 한도 무시")
-    sub.add_parser("test-mail", help="SMTP 설정 확인용 테스트 메일")
-    sub.add_parser("doctor", help="설정 점검")
-    pm = sub.add_parser("preview-mail", help="가상 데이터로 브리핑 메일 디자인 미리보기")
-    pm.add_argument("--send", action="store_true", help="선택한 알림 채널로 실제 발송")
-    pm.add_argument("--channels", help="쉼표 구분 (기본: preferences notify.channels)")
-    pm.add_argument("--lang", help="ko | en | ja (기본: preferences language)")
-    pm.add_argument("--country", default="kr", help="kr | us | ca | au | jp — 해당 국가 가상 데이터")
-    sc = sub.add_parser("schedule", help="매일 자동 실행 등록/해제")
-    sc.add_argument("action", choices=["install", "uninstall", "status"])
-    sc.add_argument("--time", action="append", help="HH:MM, 여러 번 지정 가능 (기본: preferences notify.times 또는 08:00)")
-    a = ap.parse_args(argv)
     settings = config.load_settings()
-    set_ui_lang(config.load_yaml(config.PREFS_PATH).get("language"))
+    set_ui_lang(config.load_yaml(config.PREFS_PATH).get("language"))  # 도움말도 사용자 언어로
+    ap = argparse.ArgumentParser(prog="jobfit", description=m("h_prog"))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("profile", help=m("h_profile"))
+    p.add_argument("paths", nargs="*", type=Path, help=m("h_paths"))
+    r = sub.add_parser("run", help=m("h_run"))
+    r.add_argument("--dry-run", action="store_true", help=m("h_dry"))
+    r.add_argument("--force", action="store_true", help=m("h_force"))
+    sub.add_parser("test-mail", help=m("h_test_mail"))
+    sub.add_parser("doctor", help=m("h_doctor"))
+    pm = sub.add_parser("preview-mail", help=m("h_preview"))
+    pm.add_argument("--send", action="store_true", help=m("h_send"))
+    pm.add_argument("--channels", help=m("h_channels"))
+    pm.add_argument("--lang", help=m("h_lang"))
+    pm.add_argument("--country", default="kr", help=m("h_country"))
+    sc = sub.add_parser("schedule", help=m("h_schedule"))
+    sc.add_argument("action", choices=["install", "uninstall", "status"])
+    sc.add_argument("--time", action="append", help=m("h_time"))
+    a = ap.parse_args(argv)
 
     if a.cmd == "profile":
         from .profile import extract_profile, save_profile
@@ -41,10 +41,12 @@ def main(argv=None):
     elif a.cmd == "run":
         from .pipeline import run
         stats = run(dry_run=a.dry_run, force=a.force)
-        print(m("done", stats=stats))
+        print(m("done", hits=stats.get("hits", 0), reminders=stats.get("reminders", 0),
+                fails=len(stats.get("failures") or [])))
     elif a.cmd == "test-mail":
         from .notify.email import send
-        send(settings, "[job-fit] 테스트 메일", "SMTP 설정이 정상입니다.", "<p>SMTP 설정이 정상입니다.</p>")
+        body = m("test_body")
+        send(settings, m("test_subject"), body, f"<p>{body}</p>")
         print(m("test_sent", to=settings.notify_email))
     elif a.cmd == "preview-mail":
         from .notify import dispatch, selected_channels

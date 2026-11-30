@@ -60,9 +60,9 @@ def sample_digest():
          "score": _s(84, ["클라우드 플랫폼 운영 리딩 요구와 일치"], "AWS 대규모 운영 경험 확인 필요"),
          "verify": None, "reminder": True},
     ]
-    dropped = [{"job": Job("wanted", "0902", "디이에프", "AI 플랫폼 아키텍트", "u"), "reason": "회사 사이트 기준 마감"}]
+    dropped = [{"job": Job("wanted", "0902", "디이에프", "AI 플랫폼 아키텍트", "u"), "reason": "회사 채용 페이지에서 마감됨"}]
     failures = ["사람인: SARAMIN_API_KEY 가 .env 에 없습니다"]
-    stats = {"fetched": 16, "filtered": 5, "scored": 9, "verified": 4, "threshold": 75}
+    stats = {"fetched": 16, "filtered": 5, "scored": 9, "reused": 2, "verified": 4, "threshold": 75}
     return hits, failures, stats, reminders, dropped
 
 
@@ -140,5 +140,5 @@ def sample_global(country: str, lang: str):
          "verify": {"apply_channel": "platform", "company_posting_url": "", "found_on_company_site": False,
                     "status": "unknown", "deadline": "", "mismatches": [], "note": ""}},
     ]
-    stats = {"fetched": 24, "filtered": 7, "scored": 11, "verified": 3, "threshold": 75}
+    stats = {"fetched": 24, "filtered": 7, "scored": 11, "reused": 6, "verified": 3, "threshold": 75}
     return hits, [], stats, [], []

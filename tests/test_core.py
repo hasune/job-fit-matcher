@@ -56,7 +56,7 @@ def test_filters():
     assert reject_reason(j, {"salary_min_manwon": 6000, "years": {"min": 5, "max": 15},
                              "employment_types": ["regular"]}) is None
     assert "연봉" in reject_reason(j, {"salary_min_manwon": 7000})
-    assert "연차" in reject_reason(j, {"years": {"max": 5}})
+    assert "경력 7년 이상" in reject_reason(j, {"years": {"max": 5}})
     # 상한 필드(years_to)는 신뢰하지 않음: 0~1년으로 표기돼도 제외하지 않는다
     assert reject_reason(Job("wanted", "1", "A", "Lead", "u", years_from=0, years_to=1), {"years": {"min": 7}}) is None
     assert "제외" in reject_reason(j, {"exclude_keywords": ["아키텍트"]})
@@ -69,7 +69,7 @@ def test_render_urgent_and_failure():
             {"job": Job("saramin", "2", "B사", "포지션2", "u2", due=None),
              "score": {"score": 90, "reasons": ["r"], "concern": "c", "summary": "s"}}]
     subj, text, html = render(jobs, ["사람인: 오류"], {"threshold": 75})
-    assert "마감 임박" in subj and "실패" in subj
+    assert "마감 임박" in subj and "오류 1건" in subj
     assert text.index("A사") < text.index("B사")  # 임박 공고 우선
     assert "예고 없이" in text
 
@@ -99,7 +99,7 @@ def test_dday_and_digest_sections():
     assert "D-1" in subj
     assert text.index("마감 임박") < text.index("오늘의 추천")
     assert "회사 사이트에서 지원 → https://c.career/1" in text
-    assert "⚠ 회사 채용 사이트 내용과 다름" in text and "리마인더" in text and "플랫폼 원문" in text
+    assert "⚠ 회사 채용 페이지와 내용이 다릅니다" in text and "다시 알림" in text and "공고 원문" in text
 
 
 def test_launchd_plist(tmp_path):

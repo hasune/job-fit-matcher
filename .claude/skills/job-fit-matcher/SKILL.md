@@ -9,7 +9,7 @@ Flow: **inputs (documents + preferences) → discover → hard filters → Claud
 
 The heavy lifting is done by the CLI in this repo: `uv run jobfit ...` (run from the repo root). Your job is to talk with the user, collect inputs, confirm results, and run/interpret the CLI.
 
-**Speak the user's language** (Korean, English, Japanese, …) throughout.
+**Speak the user's language** (Korean, English, Japanese, …) throughout, in plain everyday words. Don't say internal terms like threshold, filter, scoring, verify, dry-run, adapter or ATS to the user — say e.g. "recommendation cutoff (75+ out of 100)" / "추천 기준 점수(75점 이상)" / "おすすめ基準（75点以上）", "your must-haves" / "희망 조건" / "希望条件", "preview without sending" / "보내지 않고 미리보기" / "送信せずにプレビュー". Mention a setting name like `FIT_THRESHOLD` only when the user has to edit it.
 
 ## Ground rules
 - Read personal documents only from `inputs/` or paths the user gives you. Never commit them (`inputs/`, `profile.yaml`, `preferences.yaml`, `data/`, `.env` are git-ignored).
@@ -48,7 +48,7 @@ Ask 2–3 questions per turn, infer from the profile first, offer defaults, skip
 ### 6. Run
 - `uv run jobfit run --dry-run` → summarize scores, exclusions, failures; HTML preview at `data/last_digest.html`.
 - If the user is happy: `uv run jobfit run`.
-- Cross-checking on company sites takes ~1 min per posting and uses Claude; lower `MAX_VERIFY` to reduce it. Adjust `FIT_THRESHOLD` (default 75) if results look too strict/loose.
+- Cross-checking on company sites takes ~1 min per posting and uses Claude; lower `MAX_VERIFY` to reduce it. If results look too strict or too loose, offer to change the recommendation cutoff (`FIT_THRESHOLD`, default 75 out of 100).
 
 ### 7. Offer daily automation
 After the first run, ask: "Shall I run this automatically at your notification times and send it to your channels?"
